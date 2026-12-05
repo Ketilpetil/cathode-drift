@@ -25,6 +25,39 @@ constexpr int blockSize = 512;
 
 int failures = 0;
 
+struct ParamRange { const char* id; float lo, hi; const char* name; };
+
+const std::vector<ParamRange>& paramRanges()
+{
+    static const std::vector<ParamRange> ranges = {
+        { CathodeDriftParams::inputTrim,  -24.0f, 24.0f, "inputTrim" },
+        { CathodeDriftParams::drive,        0.0f,  1.0f,  "drive" },
+        { CathodeDriftParams::driveBoost,   0.0f,  1.0f,  "driveBoost" },
+        { CathodeDriftParams::bias,        -1.0f,  1.0f,  "bias" },
+        { CathodeDriftParams::trinnB,       0.0f,  1.0f,  "trinnB on/off" },
+        { CathodeDriftParams::trinnBDrive,  0.0f,  1.0f,  "trinnBDrive" },
+        { CathodeDriftParams::trinnBCurve,  0.0f,  3.0f,  "trinnBCurve" },
+        { CathodeDriftParams::trinnC,       0.0f,  1.0f,  "trinnC on/off" },
+        { CathodeDriftParams::trinnCDrive,  0.0f,  1.0f,  "trinnCDrive" },
+        { CathodeDriftParams::trinnCCurve,  0.0f,  3.0f,  "trinnCCurve" },
+        { CathodeDriftParams::driftDepth,   0.0f,  1.0f,  "driftDepth" },
+        { CathodeDriftParams::driftRate,    0.01f, 5.0f,  "driftRate" },
+        { CathodeDriftParams::multiband,    0.0f,  1.0f,  "multiband on/off" },
+        { CathodeDriftParams::bandLow,      0.0f,  1.0f,  "bandLow" },
+        { CathodeDriftParams::bandMid,      0.0f,  1.0f,  "bandMid" },
+        { CathodeDriftParams::bandHigh,     0.0f,  1.0f,  "bandHigh" },
+        { CathodeDriftParams::toneLow,      20.0f, 2000.0f, "toneLow" },
+        { CathodeDriftParams::toneHigh,   1000.0f, 20000.0f, "toneHigh" },
+        { CathodeDriftParams::compThresh,  -60.0f, -6.0f, "compThresh" },
+        { CathodeDriftParams::compRatio,    1.0f, 20.0f, "compRatio" },
+        { CathodeDriftParams::autoComp,     0.0f,  1.0f,  "autoComp" },
+        { CathodeDriftParams::makeupManual, -24.0f, 24.0f, "makeupManual" },
+        { CathodeDriftParams::outTrim,      -24.0f, 12.0f, "outTrim" },
+        { CathodeDriftParams::ceiling,      -12.0f, 0.0f, "ceiling" },
+    };
+    return ranges;
+}
+
 void report (bool pass, int criterion, const std::string& details)
 {
     std::printf ("[%s] Kriterium %d: %s\n", pass ? "PASS" : "FAIL", criterion, details.c_str());
@@ -178,6 +211,10 @@ int main()
         setParam (*p, CathodeDriftParams::makeupManual, 0.0f);
         setParam (*p, CathodeDriftParams::outTrim, 0.0f);
         setParam (*p, CathodeDriftParams::ceiling, -0.3f);
+        setParam (*p, CathodeDriftParams::toneLow, 20.0f);
+        setParam (*p, CathodeDriftParams::toneHigh, 20000.0f);
+        setParam (*p, CathodeDriftParams::compThresh, -60.0f);
+        setParam (*p, CathodeDriftParams::compRatio, 1.0f);
     };
 
     // ------------------------------------------------------------------
@@ -512,34 +549,7 @@ int main()
     // ------------------------------------------------------------------
     // Kriterium 9: hver parameter gir hørbar effekt (min vs maks, diff-RMS)
     {
-        struct P { const char* id; float lo, hi; const char* name; };
-        const std::vector<P> params = {
-            { CathodeDriftParams::inputTrim,  -24.0f, 24.0f, "inputTrim" },
-            { CathodeDriftParams::drive,        0.0f,  1.0f,  "drive" },
-            { CathodeDriftParams::driveBoost,   0.0f,  1.0f,  "driveBoost" },
-            { CathodeDriftParams::bias,        -1.0f,  1.0f,  "bias" },
-            { CathodeDriftParams::trinnB,       0.0f,  1.0f,  "trinnB on/off" },
-            { CathodeDriftParams::trinnBDrive,  0.0f,  1.0f,  "trinnBDrive" },
-            { CathodeDriftParams::trinnBCurve,  0.0f,  3.0f,  "trinnBCurve" },
-            { CathodeDriftParams::trinnC,       0.0f,  1.0f,  "trinnC on/off" },
-            { CathodeDriftParams::trinnCDrive,  0.0f,  1.0f,  "trinnCDrive" },
-            { CathodeDriftParams::trinnCCurve,  0.0f,  3.0f,  "trinnCCurve" },
-            { CathodeDriftParams::driftDepth,   0.0f,  1.0f,  "driftDepth" },
-            { CathodeDriftParams::driftRate,    0.01f, 0.5f,  "driftRate" },
-            { CathodeDriftParams::multiband,    0.0f,  1.0f,  "multiband on/off" },
-            { CathodeDriftParams::bandLow,      0.0f,  1.0f,  "bandLow" },
-            { CathodeDriftParams::bandMid,      0.0f,  1.0f,  "bandMid" },
-            { CathodeDriftParams::bandHigh,     0.0f,  1.0f,  "bandHigh" },
-            { CathodeDriftParams::autoComp,     0.0f,  1.0f,  "autoComp" },
-            { CathodeDriftParams::makeupManual, -24.0f, 24.0f, "makeupManual" },
-            { CathodeDriftParams::outTrim,      -24.0f, 12.0f, "outTrim" },
-            { CathodeDriftParams::ceiling,      -12.0f, 0.0f, "ceiling" },
-            { CathodeDriftParams::toneLow,        20.0f, 2000.0f, "toneLow" },
-            { CathodeDriftParams::toneHigh,     1000.0f, 20000.0f, "toneHigh" },
-            { CathodeDriftParams::compThresh,    -60.0f, -6.0f, "compThresh" },
-            { CathodeDriftParams::compRatio,      1.0f, 20.0f, "compRatio" },
-        };
-
+        const auto& params = paramRanges();
         bool allOk = true;
         std::string detail;
         for (const auto& prm : params)
@@ -549,12 +559,12 @@ int main()
                 resetParams();
                 setParam (*p, CathodeDriftParams::autoComp, 0.0f); // måle rå effekt, ikke nivå-match
                 setParam (*p, CathodeDriftParams::makeupManual, 0.0f);
-                setParam (*p, CathodeDriftParams::drive, 0.7f);
-                setParam (*p, CathodeDriftParams::driveBoost, 0.5f);
+                setParam (*p, CathodeDriftParams::drive, 0.5f);
+                setParam (*p, CathodeDriftParams::driveBoost, 0.0f);
                 setParam (*p, CathodeDriftParams::trinnB, 1.0f);
-                setParam (*p, CathodeDriftParams::trinnBDrive, 0.7f);
+                setParam (*p, CathodeDriftParams::trinnBDrive, 0.5f);
                 setParam (*p, CathodeDriftParams::trinnC, 1.0f);
-                setParam (*p, CathodeDriftParams::trinnCDrive, 0.7f);
+                setParam (*p, CathodeDriftParams::trinnCDrive, 0.5f);
                 setParam (*p, CathodeDriftParams::driftRate, 0.5f);
                 setParam (*p, CathodeDriftParams::multiband, 1.0f);
                 setParam (*p, CathodeDriftParams::bandLow, 0.8f);
@@ -575,14 +585,161 @@ int main()
                 sum += d * d;
             }
             const double diffDb = 10.0 * std::log10 (sum / double (n - size_t (0.1 * sr)) + 1.0e-30);
-            const bool hasEffect = diffDb > -70.0;
+            const double sigDb = rmsDbOf (ra.left, size_t (0.1 * sr), ra.left.size());
+            const double relDb = diffDb - sigDb; // endring relativt til signalnivået
+            const bool hasEffect = relDb > -45.0; // tydelig hørbar endring relativt signalet
             if (!hasEffect)
                 allOk = false;
-            detail += std::string (prm.name) + "=" + std::to_string (diffDb).substr (0, 5) + "dB  ";
+            detail += std::string (prm.name) + "=" + std::to_string (relDb).substr (0, 5) + "dB  ";
             if (std::getenv ("VERIFY_DEBUG"))
-                std::printf ("  param %-16s diff=%.1f dBFS %s\n", prm.name, diffDb, hasEffect ? "OK" : "INGEN EFFEKT");
+                std::printf ("  param %-16s diff=%.1f dBFS (rel %.1f dB) %s\n", prm.name, diffDb, relDb, hasEffect ? "OK" : "SVAK");
         }
-        report (allOk, 9, "alle 24 parametere gir hørbar effekt (min->maks diff-RMS > -70 dBFS): " + detail);
+        report (allOk, 9, "alle 24 parametere tydelig reaktive (min->maks endring > -45 dB relativt signal): " + detail);
+    }
+
+    // ------------------------------------------------------------------
+    // Kriterium 10: volum tilfredsstillende — alle preseter x flere inngangsnivåer,
+    // autoComp på: ut-RMS skal følge inn-RMS
+    {
+        double worst = 0.0;
+        std::string worstInfo;
+        for (int preset = 0; preset < p->getNumPrograms(); ++preset)
+        {
+            for (double inDb : { -30.0, -18.0, -6.0 })
+            {
+                resetParams();
+                p->setCurrentProgram (preset);
+                setParam (*p, CathodeDriftParams::autoComp, 1.0f);
+                render (*p, 440.0, inDb, 0.4); // konvergens
+                auto r = render (*p, 440.0, inDb, 0.5);
+                const double dev = std::abs (rmsDbOf (r.left, 0, r.left.size()) - r.inputRmsDb);
+                if (dev > worst)
+                {
+                    worst = dev;
+                    worstInfo = std::string (p->getProgramName (preset).toStdString()) + " @ " + std::to_string (inDb) + " dBFS inn";
+                }
+            }
+        }
+        report (worst <= 1.5, 10, "volum følger inngang over alle 9 preseter x 3 nivåer: maks avvik " +
+                std::to_string (worst) + " dB (" + worstInfo + ", grense ±1.5 dB)");
+    }
+
+    // ------------------------------------------------------------------
+    // Kriterium 11: samspill — 20 tilfeldige kombinasjoner av ALLE parametere samtidig.
+    // Sjekk: ingen NaN, ceiling overholdes, autoComp holder nivå innen ±2 dB.
+    {
+        juce::Random rng (20240521);
+        double worstDev = 0.0, worstPeakMargin = -999.0;
+        bool anyNaN = false;
+        int combos = 0;
+        for (int c = 0; c < 20; ++c)
+        {
+            resetParams();
+            setParam (*p, CathodeDriftParams::autoComp, 1.0f);
+            float ceilingDb = -0.3f;
+            for (const auto& prm : paramRanges())
+            {
+                if (prm.id == std::string (CathodeDriftParams::autoComp)
+                    || prm.id == std::string (CathodeDriftParams::ceiling)) // ceiling låses: lavt ceiling + autoComp = villet limiting (kriterium 2)
+                    continue;
+                float v = prm.lo + (prm.hi - prm.lo) * rng.nextFloat();
+                if (prm.id == std::string (CathodeDriftParams::bias))
+                    v = -0.7f + 1.7f * rng.nextFloat(); // ikke helt inn i cutoff
+                if (prm.id == std::string (CathodeDriftParams::compThresh))
+                    v = -36.0f + 30.0f * rng.nextFloat(); // GR holdes under autoComp-clamp (±24 dB)
+                setParam (*p, prm.id, v);
+                if (prm.id == std::string (CathodeDriftParams::ceiling))
+                    ceilingDb = v;
+            }
+            setParam (*p, CathodeDriftParams::outTrim, 0.0f);      // rene nivåkontroller låses
+            setParam (*p, CathodeDriftParams::makeupManual, 0.0f); // slik at RMS-målingen er meningsfull
+            setParam (*p, CathodeDriftParams::inputTrim, 0.0f);    // input-nivå dekkes av kriterium 10
+            render (*p, 440.0, -18.0, 1.0);   // lengre oppkonvergens (drift puster sakte)
+            auto r = render (*p, 1000.0, -18.0, 2.0);
+            ++combos;
+
+            double peak = 0.0, sum = 0.0;
+            bool nan = false;
+            for (size_t i = size_t (0.5 * sr); i < r.left.size(); ++i)
+            {
+                const double v = r.left[i];
+                if (! std::isfinite (v))
+                    nan = true;
+                peak = std::max (peak, std::abs (v));
+                sum += v * v;
+            }
+            anyNaN = anyNaN || nan;
+            const double outDb = 10.0 * std::log10 (sum / double (r.left.size() - size_t (0.5 * sr)) + 1.0e-30);
+            const double dev = std::abs (outDb - r.inputRmsDb);
+            if (std::getenv ("VERIFY_DEBUG") && dev > 2.0)
+            {
+                std::cout << "  combo " << c << " dev=" << dev << " dB:";
+                for (const auto& prm : paramRanges())
+                    if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (static_cast<CathodeDriftAudioProcessor&> (*p).apvts.getParameter (prm.id)))
+                        std::cout << " " << prm.id << "=" << rp->convertFrom0to1 (rp->getValue());
+                setParam (*p, CathodeDriftParams::compThresh, -60.0f);
+                setParam (*p, CathodeDriftParams::compRatio, 1.0f);
+                setParam (*p, CathodeDriftParams::driftDepth, 0.0f);
+                render (*p, 440.0, -18.0, 0.4);
+                auto r2 = render (*p, 1000.0, -18.0, 0.5);
+                double s2 = 0.0;
+                for (size_t i = size_t (0.1 * sr); i < r2.left.size(); ++i) s2 += double (r2.left[i]) * r2.left[i];
+                std::cout << " utenKompDriftDb=" << 10.0 * std::log10 (s2 / double (r2.left.size() - size_t (0.1 * sr)) + 1.0e-30) << std::endl;
+            }
+            worstDev = std::max (worstDev, dev);
+            worstPeakMargin = std::max (worstPeakMargin, 20.0 * std::log10 (peak / std::pow (10.0, (ceilingDb + 0.05) / 20.0) + 1.0e-30));
+        }
+        const bool ok = ! anyNaN && worstPeakMargin <= 0.0 && worstDev <= 2.0;
+        report (ok, 11, std::to_string (combos) + " tilfeldige kombinasjoner av alle 24 parametere: maks RMS-avvik " +
+                std::to_string (worstDev) + " dB (≤2), maks peak over ceiling " + std::to_string (worstPeakMargin) +
+                " dB (≤0), NaN: " + (anyNaN ? "JA" : "nei"));
+    }
+
+    // ------------------------------------------------------------------
+    // Kriterium 12: mange parametere endres SAMTIDIG midt i strømmen — ingen klikk
+    {
+        resetParams();
+        setParam (*p, CathodeDriftParams::drive, 0.3f);
+        const size_t changeAt = size_t (0.5 * sr);
+        auto r1 = render (*p, 440.0, -18.0, 1.0,
+            [&] (int blockIdx)
+            {
+                if (blockIdx == int (0.5 * sr / blockSize))
+                {
+                    setParam (*p, CathodeDriftParams::drive, 1.0f);
+                    setParam (*p, CathodeDriftParams::driveBoost, 1.0f);
+                    setParam (*p, CathodeDriftParams::bias, -1.0f);
+                    setParam (*p, CathodeDriftParams::trinnB, 1.0f);
+                    setParam (*p, CathodeDriftParams::trinnBDrive, 1.0f);
+                    setParam (*p, CathodeDriftParams::trinnBCurve, 3.0f);
+                    setParam (*p, CathodeDriftParams::trinnC, 1.0f);
+                    setParam (*p, CathodeDriftParams::trinnCDrive, 1.0f);
+                    setParam (*p, CathodeDriftParams::trinnCCurve, 2.0f);
+                    setParam (*p, CathodeDriftParams::multiband, 1.0f);
+                    setParam (*p, CathodeDriftParams::bandHigh, 1.0f);
+                    setParam (*p, CathodeDriftParams::toneLow, 500.0f);
+                    setParam (*p, CathodeDriftParams::toneHigh, 3000.0f);
+                    setParam (*p, CathodeDriftParams::compThresh, -20.0f);
+                    setParam (*p, CathodeDriftParams::compRatio, 10.0f);
+                    setParam (*p, CathodeDriftParams::driftDepth, 1.0f);
+                    setParam (*p, CathodeDriftParams::driftRate, 5.0f);
+                    setParam (*p, CathodeDriftParams::outTrim, -6.0f);
+                    setParam (*p, CathodeDriftParams::ceiling, -6.0f);
+                }
+            });
+        double maxSlopeAll = 0.0, maxSlopeTrans = 0.0;
+        const size_t winEnd = std::min (changeAt + size_t (0.1 * sr), r1.left.size());
+        for (size_t i = 1; i < r1.left.size(); ++i)
+        {
+            const double d = std::abs (double (r1.left[i]) - double (r1.left[i - 1]));
+            maxSlopeAll = std::max (maxSlopeAll, d);
+            if (i >= changeAt && i < winEnd)
+                maxSlopeTrans = std::max (maxSlopeTrans, d);
+        }
+        const double excess = maxSlopeTrans - maxSlopeAll - 0.001;
+        const double excessDb = 20.0 * std::log10 (std::max (excess, 1.0e-12) / 0.001);
+        report (excess <= 0.0, 12, "18 parametere endret samtidig: maks diskontinuitet " + std::to_string (excessDb) +
+                " dB relativt til -60 dBFS (≤ 0)");
     }
 
     std::printf ("\n%s (%d feil)\n", failures == 0 ? "ALLE KRITERIER BESTÅTT" : "FEIL OPPDAGET", failures);

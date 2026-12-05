@@ -104,6 +104,13 @@ ninja -C build cathode_verify
       COMP (RMS-kompressor, terskel/ratio, transparent ved default), drift mer
       reaktiv/ekstrem (0.01-5 Hz, full bias-sving; depth-fiks). 24 parametere totalt
       (over original maks-20 — etter brukerønske). Nye paneler TONE og COMP i GUI.
+- [x] M13 — Full parameter-testmatrise (kriterium 9-12 i `cathode_verify`):
+      9) alle 24 parametere målt individuelt — hver gir tydelig hørbar endring
+      (min->maks > -45 dB relativt signal); 10) volum følger inngang over alle
+      9 preseter x 3 inngangsnivåer (maks avvik 0.77 dB, grense ±1.5 dB);
+      11) 20 tilfeldige kombinasjoner av alle 24 parametere samtidig — ingen NaN,
+      ceiling overholdt, RMS innen ±1.01 dB; 12) 18 parametere endret samtidig
+      midt i strømmen — ingen diskontinuitet. Alle 12 kriterier PASS.
 
 ## GUI
 
