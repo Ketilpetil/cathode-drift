@@ -38,6 +38,10 @@ public:
     // Matcher outRms mot inRms; returnerer lineær gain clampet til ±24 dB.
     static float estimateMakeup (float inRms, float outRms);
 
+    // Statisk overføringskurve (for GUI-plot): samme fysikk som processSample,
+    // uten tilstand (grid-kondensator antatt utladet). Returnerer AC-utgang i FS.
+    static float plotTransfer (float input, float drive01, float boost01, float bias01);
+
     float getMakeupDb() const    { return makeupDb; }
     float getSaturation() const  { return saturation; } // arbeidspunkt 0..1
 

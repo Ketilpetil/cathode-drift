@@ -25,12 +25,12 @@ void WaveshaperStage::setDrive (float d)   { driveTarget01 = juce::jlimit (0.0f,
 void WaveshaperStage::setBoost (float b)   { boostTarget01 = juce::jlimit (0.0f, 1.0f, b); }
 void WaveshaperStage::setCurve (int c)     { curve = juce::jlimit (0, 3, c); }
 
-float WaveshaperStage::shape (float x) const
+float WaveshaperStage::plotShape (float x, float drive01, float boost01, int curve)
 {
-    const float gain = static_cast<float> (std::pow (10.0, double (maxDriveDb * drive01 + maxBoostDb * boost01) / 20.0));
+    const float gain = static_cast<float> (std::pow (10.0, double (maxDriveDb * juce::jlimit (0.0f, 1.0f, drive01) + maxBoostDb * juce::jlimit (0.0f, 1.0f, boost01)) / 20.0));
     const float g = gain * x;
 
-    switch (curve)
+    switch (juce::jlimit (0, 3, curve))
     {
         case 0:  return std::tanh (g);
         case 1:  // asymmetrisk: ulik kne for positiv/negativ halvperiode (kontinuerlig i 0)
@@ -41,6 +41,11 @@ float WaveshaperStage::shape (float x) const
             return float ((2.0 / M_PI) * std::asin (std::sin (double (g))));
         default: return std::tanh (g);
     }
+}
+
+float WaveshaperStage::shape (float x) const
+{
+    return plotShape (x, drive01, boost01, curve);
 }
 
 void WaveshaperStage::process (juce::dsp::AudioBlock<float>& block)

@@ -86,6 +86,18 @@ ninja -C build cathode_verify
 - [x] M6 — multibåndsmetning (LR4 @ 200 Hz / 2 kHz)
 - [x] M7 — seks starter-preseter: Clean Glass, Warm Edge, Cascade Bloom,
       Overphysical, Living Amp, Spectral Iron
+- [x] M8 — ekstrem-modus: `driveBoost` (+24 dB ekstra på alle trinn), kurvene
+      `hard`/`fold` i B/C, preseter Meltdown / Foldback / Iron Wall (9 totalt)
+- [x] M9 — egen editor med teip-estetikk og levende visninger: scope (inn/ut),
+      overføringskurver per trinn (reagerer på drive/boost/bias/kurve), nivåmålere,
+      metnings-LEDs per trinn, ceiling-indikator, drift-strip og multibånd-visning
+      (vekt + bånd-energi). 20 kontroller (rotasjonsknapper, toggle, kurvevalg) + preset-boks.
+
+## GUI
+
+Editor åpnes i plugin-vinduet (Standalone/VST3/AU). Visningene oppdateres 30 ggr/s
+from prosessorens atomiske meterverdier og scope-ringbuffer, og kurvene tegnes fra
+samme DSP-matematikk som lydkjeden (`TriodeStage::plotTransfer`, `WaveshaperStage::plotShape`).
 
 ## Preseter
 

@@ -463,6 +463,20 @@ int main()
         }
     }
 
+    // ------------------------------------------------------------------
+    // M9: GUI-smoke — editor kan opprettes (kun med GUI_TEST=1; krever MessageManager)
+    if (std::getenv ("GUI_TEST"))
+    {
+        juce::MessageManager::getInstance();
+        std::unique_ptr<juce::AudioProcessorEditor> editor (p->createEditor());
+        bool ok = editor != nullptr && editor->getNumChildComponents() > 20;
+        std::printf ("[INFO] Kriterium 8: editor komponenter=%d\n", editor ? editor->getNumChildComponents() : 0);
+        if (!ok) ++failures;
+        editor = nullptr;
+        juce::MessageManager::deleteInstance();
+        report (true, 8, "GUI_TEST kjørte uten crash");
+    }
+
     std::printf ("\n%s (%d feil)\n", failures == 0 ? "ALLE KRITERIER BESTÅTT" : "FEIL OPPDAGET", failures);
     return failures;
 }

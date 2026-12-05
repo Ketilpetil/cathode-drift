@@ -21,6 +21,9 @@ public:
     void updateMix();                          // kall én gang per prøve
     float processSample (float x, int channel); // ren båndprosessering
 
+    void updateBandMeters (int numCalls, double sampleRate); // per blokk: bånd-energi i dB
+    std::atomic<float> bandDb[3] { -120.0f, -120.0f, -120.0f }; // GUI-meter per bånd
+
 private:
     static float saturate (float x, float weight)
     {
@@ -38,4 +41,6 @@ private:
     float mixCoef = 0.0f;
     float weightCoef = 0.0f;
     double sampleRate = 44100.0;
+
+    double sumL = 0.0, sumM = 0.0, sumH = 0.0;
 };

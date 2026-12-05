@@ -51,8 +51,16 @@ public:
 
     // Metering til GUI som atomiske verdier.
     std::atomic<float> inputRmsDb        { -120.0f };
+    std::atomic<float> outputRmsDb       { -120.0f };
     std::atomic<float> outputCeilingHit  { 0.0f };                 // 1.0 når ceiling klämmer
     std::atomic<float> stageSaturation[3] { 0.0f, 0.0f, 0.0f };     // arbeidspunkt per trinn 0..1
+    std::atomic<float> driftValue        { 0.0f };                 // nåværende drift-LFO-verdi
+    std::atomic<float> bandDb[3]         { -120.0f, -120.0f, -120.0f }; // bånd-energi (multiband)
+
+    // Scope: ringbuffer med (inn, ut) per prøve, mono (venstre kanal)
+    static constexpr int scopeFifoSize = 4096;
+    juce::AbstractFifo scopeFifo { scopeFifoSize };
+    std::vector<float> scopeBuf; // 2 * scopeFifoSize
 
     // debug-utgang for verifikasjonsharness (M3)
     std::atomic<float> dbgInDb { -120.0f }, dbgOutDb { -120.0f }, dbgCompDb { 0.0f }, dbgStageMkDb { 0.0f };
@@ -93,6 +101,7 @@ private:
     float outPowSm = 0.0f;      // før comp (feedforward), effekt-domene, tau ~300 ms
     float ceilingHitSm = 0.0f;
     float compTargetSm = 0.0f;
+    float outPowSmFinal = 0.0f;   // ut-effekt etter out trim (GUI-meter)
 
     juce::AudioBuffer<float> work, tmp8, tmp16;
     double sampleRate = 44100.0;

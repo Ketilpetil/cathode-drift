@@ -66,5 +66,25 @@ float MultibandStage::processSample (float x, int channel)
     // LR4 summerer flatt (allpass) før metning; per-bånd tanh holder småsignal-gain 1
     const float y = saturate (low, wLow) + saturate (mid, wMid) + saturate (high, wHigh);
 
+    sumL += double (low) * double (low);
+    sumM += double (mid) * double (mid);
+    sumH += double (high) * double (high);
+
     return x + enableMix * (y - x);
+}
+
+void MultibandStage::updateBandMeters (int numCalls, double sr)
+{
+    if (numCalls <= 0)
+        return;
+    const double dur = double (numCalls) / (2.0 * sr); // sekunder med lyd (2 kanaler)
+    const float coef = 1.0f - std::exp (float (-dur / 0.100));
+    const float vals[3] = { float (sumL), float (sumM), float (sumH) };
+    for (int i = 0; i < 3; ++i)
+    {
+        const float avgPow = vals[i] / float (numCalls);
+        const float db = float (10.0 * std::log10 (double (juce::jmax (avgPow, 1.0e-12f))));
+        bandDb[i].store (juce::jmax (-120.0f, bandDb[i].load() + (db - bandDb[i].load()) * coef));
+    }
+    sumL = sumM = sumH = 0.0;
 }

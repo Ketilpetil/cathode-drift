@@ -25,6 +25,9 @@ public:
     float getMakeupDb() const   { return makeupDb; }
     float getSaturation() const { return saturation; }
 
+    // Statisk kurve for GUI-plot (samme som shape() med eksplisitte parametere)
+    static float plotShape (float x, float drive01, float boost01, int curve);
+
 private:
     float shape (float x) const;
 

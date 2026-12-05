@@ -8,6 +8,7 @@ CathodeDriftAudioProcessor::CathodeDriftAudioProcessor()
                         .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMETERS", CathodeDriftParams::createParameterLayout())
 {
+    scopeBuf.resize (size_t (scopeFifoSize) * 2, 0.0f);
 }
 
 CathodeDriftAudioProcessor::~CathodeDriftAudioProcessor() = default;
@@ -171,7 +172,8 @@ void CathodeDriftAudioProcessor::prepareToPlay (double newSampleRate, int sample
     delay8.assign (2, std::vector<float> (size_t (delay8Len) + 1, 0.0f));
     delay8Pos = 0;
 
-    inPowSm = outPowSm = ceilingHitSm = compTargetSm = 0.0f;
+    inPowSm = outPowSm = ceilingHitSm = compTargetSm = outPowSmFinal = 0.0f;
+    scopeFifo.reset();
     xf16 = 0.0f;
     highTarget = false;
 
@@ -331,6 +333,7 @@ void CathodeDriftAudioProcessor::processBlockFloat (juce::AudioBuffer<float>& bu
     compDb.setTarget (compTargetDb);
 
     double sumOut = 0.0;
+    double sumFinal = 0.0;
 
     for (int i = 0; i < numSamples; ++i)
     {
@@ -371,7 +374,12 @@ void CathodeDriftAudioProcessor::processBlockFloat (juce::AudioBuffer<float>& bu
 
             // 8b) manuell out trim (skriv tilbake til faktiske utgangskanaler)
             if (ch < outChannels)
-                buffer.setSample (ch, i, x * outGain);
+            {
+                const float finalSample = x * outGain;
+                buffer.setSample (ch, i, finalSample);
+                if (ch == 0)
+                    sumFinal += double (finalSample) * double (finalSample);
+            }
         }
 
         if (delay8Len > 0)
@@ -386,6 +394,35 @@ void CathodeDriftAudioProcessor::processBlockFloat (juce::AudioBuffer<float>& bu
     const float hitCoef = 1.0f - std::exp (-blockDur / 0.100f);
     ceilingHitSm += ((ceilingHit ? 1.0f : 0.0f) - ceilingHitSm) * hitCoef;
     outputCeilingHit.store (ceilingHitSm);
+
+    // ut-nivå (etter out trim) + scope-ringbuffer + drift/bånd-meter til GUI
+    const float outPowCoef2 = 1.0f - std::exp (-blockDur / 0.100f);
+    outPowSmFinal += (float (sumFinal / double (numSamples * numChannels)) - outPowSmFinal) * outPowCoef2;
+    outputRmsDb.store (juce::jmax (-120.0f, float (10.0 * std::log10 (double (juce::jmax (outPowSmFinal, 1.0e-12f))))));
+
+    {
+        int start1 = 0, size1 = 0, start2 = 0, size2 = 0;
+        scopeFifo.prepareToWrite (numSamples, start1, size1, start2, size2);
+        int offset = 0;
+        auto writePart = [&] (int start, int size)
+        {
+            for (int i = 0; i < size; ++i)
+            {
+                const int fifoIdx = (start + i) % scopeFifoSize;
+                scopeBuf[size_t (fifoIdx * 2)]     = work.getSample (0, offset + i);   // inn (post-trim)
+                scopeBuf[size_t (fifoIdx * 2 + 1)] = buffer.getSample (0, offset + i); // ut
+            }
+            offset += size;
+        };
+        writePart (start1, size1);
+        writePart (start2, size2);
+        scopeFifo.finishedWrite (size1 + size2);
+    }
+
+    driftValue.store (driftA.value());
+    multibandStage.updateBandMeters (2 * numSamples, sampleRate);
+    for (int b = 0; b < 3; ++b)
+        bandDb[b].store (multibandStage.bandDb[b].load());
 
     stageSaturation[0].store ((1.0f - xf16) * preamp8.getSaturation() + xf16 * preamp16.getSaturation());
     stageSaturation[1].store ((1.0f - xf16) * shaperB8.getSaturation() + xf16 * shaperB16.getSaturation());
@@ -421,8 +458,7 @@ bool CathodeDriftAudioProcessor::hasEditor() const { return true; }
 
 juce::AudioProcessorEditor* CathodeDriftAudioProcessor::createEditor()
 {
-    // M1: generisk editor. Egen teip-estetikk kommer senere.
-    return new juce::GenericAudioProcessorEditor (*this);
+    return new CathodeDriftEditor (*this);
 }
 
 void CathodeDriftAudioProcessor::getStateInformation (juce::MemoryBlock& destData)

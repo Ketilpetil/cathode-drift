@@ -39,6 +39,29 @@ float TriodeStage::estimateMakeup (float inRms, float outRms)
                          juce::Decibels::decibelsToGain (24.0f), gain);
 }
 
+float TriodeStage::plotTransfer (float input, float drive01, float boost01, float bias01)
+{
+    const float driveGain = static_cast<float> (std::pow (10.0, double (maxDriveDb * juce::jlimit (0.0f, 1.0f, drive01) + maxBoostDb * juce::jlimit (0.0f, 1.0f, boost01)) / 20.0));
+
+    auto plate = [&] (float raw) // raw = gitterspenning i volt
+    {
+        const float vgk = raw <= 0.0f ? raw : gridClampV * std::tanh (raw / gridClampV);
+        const float c = Rp * K / mu;
+        const float rhs = vgk + Vp / mu;
+        float u = juce::jmax (0.0f, rhs);
+        for (int it = 0; it < 6; ++it)
+        {
+            const float sq = std::sqrt (juce::jmax (0.0f, u));
+            u = juce::jmax (0.0f, u - (u + c * u * sq - rhs) / (1.0f + 1.5f * c * sq));
+        }
+        const float ip = u > 0.0f ? K * u * std::sqrt (u) : 0.0f;
+        return Vp - Rp * ip; // platespenning
+    };
+
+    const float vQuiescent = plate (bias01 * biasScale);
+    return (plate (input * driveGain * gridScale + bias01 * biasScale) - vQuiescent) * outScale;
+}
+
 float TriodeStage::processSample (float input, int channel)
 {
     auto& s = channels[size_t (channel)];
