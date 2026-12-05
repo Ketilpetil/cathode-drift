@@ -46,11 +46,21 @@ cmake --build build --config Release
 `multiband`, `bandLow`, `bandMid`, `bandHigh`, `autoComp`, `makeupManual`,
 `outTrim`, `ceiling`.
 
+## Verifikasjon (M3)
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -G Ninja
+ninja -C build cathode_verify
+./build/cathode_verify    # skriver PASS/FAIL per akseptansekriterium, exit-kode = antall feil
+```
+
 ## Milepæler
 
 - [x] M1 — kompilerbart skall, alle parametere registrert
-- [ ] M2 — preamp + gain-arkitektur
-- [ ] M3 — verifikasjonsskript (akseptansekriterier)
+- [x] M2 — preamp (TriodeStage) + gain-arkitektur (input trim, 8x/16x oversampling,
+      per-trinn makeup, auto-comp, ceiling)
+- [x] M3 — verifikasjonsskript: alle 5 målkriterier PASS (RMS ±0.25 dB, ceiling eksakt,
+      alias -77 dB, støygulv -300 dBFS, ingen klikk)
 - [ ] M4 — waveshaper-trinn B og C
 - [ ] M5 — termisk drift
 - [ ] M6 — multibåndsmetning

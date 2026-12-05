@@ -42,6 +42,7 @@ juce_add_plugin(CathodeDrift
 target_sources(CathodeDrift PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
+    Source/dsp/TriodeStage.cpp
 )
 
 target_include_directories(CathodeDrift PRIVATE Source)
@@ -70,3 +71,27 @@ target_link_libraries(CathodeDrift PRIVATE
 # Akseptansekriterium 6: kompilering uten advarsler med juce_recommended_warning_flags
 # (allerede linket ovenfor). Ekstra strict-flagg på egen kode unngås her fordi
 # JUCE-headerne selv ikke er rene under f.eks. -Wold-style-cast/-Wconversion.
+
+# --- Verifikasjonsharness (M3) ----------------------------------------------
+option(CATHODE_BUILD_TESTS "Bygg verifikasjonsharness (cathode_verify)" ON)
+if (CATHODE_BUILD_TESTS)
+    add_executable(cathode_verify tests/verify_main.cpp)
+    target_include_directories(cathode_verify PRIVATE Source)
+    target_link_libraries(cathode_verify PRIVATE
+        CathodeDrift
+        juce::juce_audio_processors
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_gui_basics
+    )
+    target_compile_definitions(cathode_verify PRIVATE
+        JUCE_STANDALONE_APPLICATION=1
+        JUCE_USE_CURL=0
+        JUCE_WEB_BROWSER=0
+    )
+    if (CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+        # testkoden trenger ikke være like strict som plugin-koden
+        target_compile_options(cathode_verify PRIVATE
+            -Wno-sign-conversion -Wno-conversion -Wno-float-equal -Wno-deprecated-declarations)
+    endif()
+endif()

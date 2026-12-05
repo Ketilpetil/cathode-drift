@@ -1,0 +1,146 @@
+#include "TriodeStage.h"
+
+void TriodeStage::prepare (double newSampleRate, int newMaxBlockSize)
+{
+    sampleRate   = newSampleRate;
+    maxBlockSize = juce::jmax (1, newMaxBlockSize);
+
+    smoothCoef = 1.0f - std::exp (-1.0f / float (0.020 * sampleRate));
+    sampleCoef = 1.0f - std::exp (-1.0f / float (0.040 * sampleRate)); // makeup per prøve, tau 150 ms
+    chargeCoef = 1.0f - std::exp (-1.0f / float (0.001 * sampleRate));
+    leakCoef   = 1.0f - std::exp (-1.0f / float (0.050 * sampleRate));
+    hpA        = std::exp (-2.0f * float (M_PI) * 7.0f / float (sampleRate));
+
+    reset();
+}
+
+void TriodeStage::reset()
+{
+    for (auto& ch : channels)
+        ch = ChannelState();
+
+    rmsIn = rmsOut = 0.0f;
+    makeupDb = 0.0f;
+    saturation = 0.0f;
+}
+
+void TriodeStage::setDrive (float drive01) { driveTarget01 = juce::jlimit (0.0f, 1.0f, drive01); }
+void TriodeStage::setBias  (float bias01)  { biasTarget01  = juce::jlimit (-1.0f, 1.0f, bias01); }
+
+float TriodeStage::estimateMakeup (float inRms, float outRms)
+{
+    if (inRms < 1.0e-6f || outRms < 1.0e-6f)
+        return 1.0f; // stillhet: ikke pump støy
+
+    const float gain = inRms / outRms;
+    return juce::jlimit (juce::Decibels::decibelsToGain (-24.0f),
+                         juce::Decibels::decibelsToGain (24.0f), gain);
+}
+
+float TriodeStage::processSample (float input, int channel)
+{
+    auto& s = channels[size_t (channel)];
+
+    s.drive01   += (driveTarget01 - s.drive01) * smoothCoef;
+    s.biasVolts += (biasTarget01 * biasScale - s.biasVolts) * smoothCoef;
+
+    const float driveGain = static_cast<float> (std::pow (10.0, double (maxDriveDb) * s.drive01 / 20.0));
+    const float raw = input * driveGain * gridScale + s.biasVolts;
+
+    // Gitterledning: myk asymmetrisk diode-kne for positiv gitterspenning
+    const float vgk = raw <= 0.0f ? raw : gridClampV * std::tanh (raw / gridClampV);
+
+    // Koblingskondensator lades ved gitterledning (grid-leak bias-skift)
+    const float chargeTarget = vgk > 0.0f ? vgk : 0.0f;
+    s.gridCap += (chargeTarget - s.gridCap) * (vgk > 0.0f ? chargeCoef : leakCoef);
+    const float vgkEff = vgk - s.gridCap;
+
+    // Child-Langmuir + plate-last, implisitt: u + c*u^1.5 = vgkEff + Vp/mu
+    const float c = Rp * K / mu;
+    const float rhs = vgkEff + Vp / mu;
+    float u = juce::jmax (0.0f, rhs);
+    for (int it = 0; it < 5; ++it)
+    {
+        const float sq = std::sqrt (juce::jmax (0.0f, u));
+        const float f  = u + c * u * sq - rhs;
+        const float fp = 1.0f + 1.5f * c * sq; // alltid > 0: entydig rot
+        u = juce::jmax (0.0f, u - f / fp);
+    }
+
+    const float ip   = u > 0.0f ? K * u * std::sqrt (u) : 0.0f;
+    const float vout = Vp - Rp * ip; // platespenning
+
+    // Likestrømsblokk (koblingskondensator, one-pole highpass)
+    const float diff = vout - s.hpX;
+    const float y = hpA * (s.hpY + diff);
+    s.hpX = vout;
+    s.hpY = y;
+
+    if (channel == 0)
+    {
+        dbgU.store (u); dbgVout.store (vout); dbgY.store (y); dbgRaw.store (raw);
+        dbgDiff.store (diff); dbgHpA.store (hpA);
+    }
+
+    return y * outScale;
+}
+
+void TriodeStage::process (juce::dsp::AudioBlock<float>& block)
+{
+    const int numChannels = static_cast<int> (block.getNumChannels());
+    const int numSamples  = static_cast<int> (block.getNumSamples());
+    if (numChannels == 0 || numSamples == 0)
+        return;
+
+    const int chs = juce::jmin (numChannels, 2);
+
+    double sumIn = 0.0, sumOut = 0.0;
+    int clipped = 0;
+
+    for (int ch = 0; ch < chs; ++ch)
+    {
+        auto* data = block.getChannelPointer (size_t (ch));
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const float in = data[i];
+            const float y  = processSample (in, ch);
+            data[i] = y;
+            sumIn  += double (in) * double (in);
+            sumOut += double (y) * double (y);
+            if (std::abs (y) > 0.95f)
+                ++clipped;
+        }
+    }
+
+    // Kort RMS inn/ut (etter ulinearitet, før makeup) med one-pole glatting
+    const double blockDur = double (numSamples) / sampleRate;
+    const float rmsCoef   = 1.0f - std::exp (float (-blockDur / 0.030));
+    const float satCoef   = 1.0f - std::exp (float (-blockDur / 0.200));
+
+    const float blockRmsIn  = static_cast<float> (std::sqrt (sumIn  / double (numSamples * chs)));
+    const float blockRmsOut = static_cast<float> (std::sqrt (sumOut / double (numSamples * chs)));
+
+    // Makeup estimeres fra forrige glattede verdier (ikke in-block feedback),
+    // deretter glattes RMS videre og makeup target settes for dette blokket.
+    const float mk = estimateMakeup (rmsIn, rmsOut);
+    const float makeupTargetDb = juce::jlimit (-24.0f, 24.0f, juce::Decibels::gainToDecibels (mk));
+
+    rmsIn  += (blockRmsIn  - rmsIn)  * rmsCoef;
+    rmsOut += (blockRmsOut - rmsOut) * rmsCoef;
+
+    const float clipFrac = float (clipped) / float (numSamples * chs);
+    saturation += (clipFrac - saturation) * satCoef;
+
+    // Påfør makeup per prøve med one-pole mot blokkens target (klikkfri)
+    for (int ch = 0; ch < chs; ++ch)
+    {
+        auto* data = block.getChannelPointer (size_t (ch));
+        for (int i = 0; i < numSamples; ++i)
+        {
+            makeupDb += (makeupTargetDb - makeupDb) * sampleCoef;
+            data[i] *= juce::Decibels::decibelsToGain (makeupDb);
+        }
+    }
+
+    dbgLast.store (block.getChannelPointer (0)[size_t (numSamples - 1)]);
+}

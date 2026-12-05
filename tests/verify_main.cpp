@@ -1,0 +1,367 @@
+// Verifikasjonsharness for Cathode Drift (M3).
+// Instansierer prosessoren direkte (uten host) og måler akseptansekriteriene.
+// Skriver PASS/FAIL per kriterium og returnerer antall feil som exit-kode.
+
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <cmath>
+#include <complex>
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "PluginProcessor.h"
+
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
+
+namespace
+{
+constexpr double sr = 44100.0;
+constexpr int blockSize = 512;
+
+int failures = 0;
+
+void report (bool pass, int criterion, const std::string& details)
+{
+    std::printf ("[%s] Kriterium %d: %s\n", pass ? "PASS" : "FAIL", criterion, details.c_str());
+    if (!pass)
+        ++failures;
+}
+
+void setParam (juce::AudioProcessor& p, const char* id, float value)
+{
+    auto& proc = static_cast<CathodeDriftAudioProcessor&> (p);
+    if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (proc.apvts.getParameter (id)))
+        rp->setValueNotifyingHost (rp->convertTo0to1 (value));
+}
+
+struct RenderResult
+{
+    std::vector<float> left, right;
+    double inputRmsDb = -999.0;
+};
+
+// Render sinussignal (RMS gitt i dBFS) gjennom prosessoren.
+// onBlock kalles før hver processBlock (for parameterendringer midt i strømmen).
+RenderResult render (juce::AudioProcessor& p, double freq, double rmsDb, double seconds,
+                     const std::function<void (int blockIndex)>& onBlock = {})
+{
+    RenderResult res;
+    const int total = int (seconds * sr);
+    const float amp = float (std::pow (10.0, rmsDb / 20.0) * std::sqrt (2.0));
+
+    juce::AudioBuffer<float> buf (2, blockSize);
+    juce::MidiBuffer midi;
+    double sumIn = 0.0;
+    int inCount = 0;
+
+    for (int start = 0; start < total; start += blockSize)
+    {
+        const int n = juce::jmin (blockSize, total - start);
+        buf.clear();
+        for (int i = 0; i < n; ++i)
+        {
+            const float s = amp * float (std::sin (2.0 * M_PI * freq * double (start + i) / sr));
+            buf.setSample (0, i, s);
+            buf.setSample (1, i, s);
+        }
+        if (onBlock)
+            onBlock (start / blockSize);
+
+        double blockIn = 0.0;
+        for (int i = 0; i < n; ++i)
+            blockIn += double (buf.getSample (0, i)) * double (buf.getSample (0, i));
+        sumIn += blockIn;
+        inCount += n;
+
+        p.processBlock (buf, midi);
+
+        for (int i = 0; i < n; ++i)
+        {
+            res.left.push_back (buf.getSample (0, i));
+            res.right.push_back (buf.getSample (1, i));
+        }
+    }
+
+    res.inputRmsDb = 10.0 * std::log10 (sumIn / double (inCount) + 1.0e-30);
+    return res;
+}
+
+RenderResult renderSilence (juce::AudioProcessor& p, double seconds)
+{
+    RenderResult res;
+    const int total = int (seconds * sr);
+    juce::AudioBuffer<float> buf (2, blockSize);
+    juce::MidiBuffer midi;
+    for (int start = 0; start < total; start += blockSize)
+    {
+        const int n = juce::jmin (blockSize, total - start);
+        buf.clear();
+        p.processBlock (buf, midi);
+        for (int i = 0; i < n; ++i)
+        {
+            res.left.push_back (buf.getSample (0, i));
+            res.right.push_back (buf.getSample (1, i));
+        }
+    }
+    return res;
+}
+
+double rmsDbOf (const std::vector<float>& v, size_t from, size_t to)
+{
+    to = std::min (to, v.size());
+    if (from >= to)
+        return -999.0;
+    double sum = 0.0;
+    for (size_t i = from; i < to; ++i)
+        sum += double (v[i]) * double (v[i]);
+    return 10.0 * std::log10 (sum / double (to - from) + 1.0e-30);
+}
+
+double peakOf (const std::vector<float>& v, size_t from, size_t to)
+{
+    to = std::min (to, v.size());
+    double peak = 0.0;
+    for (size_t i = from; i < to; ++i)
+        peak = std::max (peak, double (std::abs (v[i])));
+    return peak;
+}
+
+void fft (std::vector<std::complex<double>>& a)
+{
+    const size_t n = a.size();
+    for (size_t i = 1, j = 0; i < n; ++i)
+    {
+        size_t bit = n >> 1;
+        for (; j & bit; bit >>= 1)
+            j ^= bit;
+        j ^= bit;
+        if (i < j)
+            std::swap (a[i], a[j]);
+    }
+    for (size_t len = 2; len <= n; len <<= 1)
+    {
+        const double ang = -2.0 * M_PI / double (len);
+        const std::complex<double> wlen (std::cos (ang), std::sin (ang));
+        for (size_t i = 0; i < n; i += len)
+        {
+            std::complex<double> w (1.0, 0.0);
+            for (size_t k = 0; k < len / 2; ++k)
+            {
+                const auto u = a[i + k];
+                const auto v = a[i + k + len / 2] * w;
+                a[i + k] = u + v;
+                a[i + k + len / 2] = u - v;
+                w *= wlen;
+            }
+        }
+    }
+}
+} // namespace
+
+int main()
+{
+    std::unique_ptr<juce::AudioProcessor> p (createPluginFilter());
+    p->prepareToPlay (sr, blockSize);
+
+    auto resetParams = [&]
+    {
+        setParam (*p, CathodeDriftParams::inputTrim, 0.0f);
+        setParam (*p, CathodeDriftParams::drive, 0.3f);
+        setParam (*p, CathodeDriftParams::bias, 0.0f);
+        setParam (*p, CathodeDriftParams::autoComp, 1.0f);
+        setParam (*p, CathodeDriftParams::makeupManual, 0.0f);
+        setParam (*p, CathodeDriftParams::outTrim, 0.0f);
+        setParam (*p, CathodeDriftParams::ceiling, -0.3f);
+    };
+
+    // ------------------------------------------------------------------
+    // Kriterium 1: RMS-stabilitet ved drive-sveip, 440 Hz -18 dBFS RMS, autoComp på
+    {
+        resetParams();
+        setParam (*p, CathodeDriftParams::autoComp, 1.0f);
+        double worst = 0.0;
+        for (int step = 0; step <= 20; ++step)
+        {
+            const float drive = float (step) / 20.0f;
+            setParam (*p, CathodeDriftParams::drive, drive);
+            render (*p, 440.0, -18.0, 0.4); // kasseres: oppkonvergens (300 ms tillatt)
+            auto r = render (*p, 440.0, -18.0, 0.5);
+            const size_t from = 0;
+            const double outDb = rmsDbOf (r.left, from, r.left.size());
+            const double dev = std::abs (outDb - r.inputRmsDb);
+            worst = std::max (worst, dev);
+            if (std::getenv ("VERIFY_DEBUG"))
+            {
+                auto& proc = static_cast<CathodeDriftAudioProcessor&> (*p);
+                std::printf ("  drive=%.2f out=%.2f dBFS in=%.2f dBFS dev=%.2f dB | procIn=%.2f procOut=%.2f comp=%.2f stageMk=%.2f peak=%.3f | chunks:",
+                             double (drive), outDb, r.inputRmsDb, dev,
+                             proc.dbgInDb.load(), proc.dbgOutDb.load(), proc.dbgCompDb.load(), proc.dbgStageMkDb.load(),
+                             peakOf (r.left, 0, r.left.size()));
+                for (int c = 0; c < 4; ++c)
+                    std::printf (" %.2f", rmsDbOf (r.left, size_t (c * 0.15 * sr), size_t ((c + 1) * 0.15 * sr)));
+                std::printf ("\n");
+            }
+        }
+        report (worst <= 1.0, 1, "maks RMS-avvik ved drive-sveip 0..1 = " + std::to_string (worst) + " dB (grense ±1 dB)");
+    }
+
+    // ------------------------------------------------------------------
+    // Kriterium 2: ceiling — ingen prøve over ceiling + 0.05 dBFS
+    {
+        double worstMargin = -999.0;
+        bool ok = true;
+        for (float drive : { 0.0f, 0.5f, 1.0f })
+            for (float ceiling : { -0.3f, -6.0f, -12.0f })
+                for (float bias : { 0.0f, -1.0f })
+                {
+                    resetParams();
+                    setParam (*p, CathodeDriftParams::drive, drive);
+                    setParam (*p, CathodeDriftParams::bias, bias);
+                    setParam (*p, CathodeDriftParams::ceiling, ceiling);
+                    setParam (*p, CathodeDriftParams::autoComp, 0.0f); // verste tilfellet: ingen comp
+                    setParam (*p, CathodeDriftParams::makeupManual, 24.0f); // mest mulig nivå inn i ceiling
+                    auto r = render (*p, 1000.0, -6.0, 0.5);
+                    const double peak = peakOf (r.left, 0, r.left.size());
+                    const double limit = std::pow (10.0, (ceiling + 0.05) / 20.0);
+                    if (peak > limit)
+                        ok = false;
+                    worstMargin = std::max (worstMargin, 20.0 * std::log10 (peak / limit + 1.0e-30));
+                }
+        report (ok, 2, "største peak/ceiling+0.05dB-margin = " + std::to_string (worstMargin) + " dB (≤ 0)");
+    }
+
+    // ------------------------------------------------------------------
+    // Kriterium 3: aliasing ved drive 1.0, 1 kHz sinus — alias under 20 kHz ≥ 60 dB under grunntonen
+    {
+        resetParams();
+        setParam (*p, CathodeDriftParams::drive, 1.0f);
+        setParam (*p, CathodeDriftParams::autoComp, 0.0f);
+        setParam (*p, CathodeDriftParams::makeupManual, 0.0f);
+        auto r = render (*p, 1000.0, -18.0, 7.0);
+
+        const size_t fftSize = 262144;
+        const size_t offset = size_t (1.0 * sr); // etter konvergens
+        std::vector<std::complex<double>> spec (fftSize);
+        for (size_t i = 0; i < fftSize; ++i)
+        {
+            const double w = 0.5 - 0.5 * std::cos (2.0 * M_PI * double (i) / double (fftSize - 1)); // Hann
+            spec[i] = std::complex<double> (double (r.left[offset + i]) * w, 0.0);
+        }
+        fft (spec);
+
+        const double binHz = sr / double (fftSize);
+        auto mag = [&] (size_t bin) { return std::abs (spec[bin]) / double (fftSize) * 2.0; };
+
+        // finn grunntone nær 1 kHz
+        size_t fundBin = 0;
+        double fundMag = 0.0;
+        for (size_t b = size_t (900.0 / binHz); b < size_t (1100.0 / binHz); ++b)
+            if (mag (b) > fundMag) { fundMag = mag (b); fundBin = b; }
+
+        // alias = største komponent under 20 kHz som ikke er harmonisk (±4 bin rundt k*1kHz)
+        double aliasMag = 0.0;
+        size_t aliasBin = 0;
+        for (size_t b = size_t (20.0 / binHz); b < size_t (20000.0 / binHz); ++b)
+        {
+            bool harmonic = false;
+            for (int k = 1; k <= 20; ++k)
+            {
+                const long hb = long (std::lround (k * 1000.0 / binHz));
+                if (std::labs (long (b) - hb) <= 100) { harmonic = true; break; } // ±100 bin ≈ ±16.8 Hz: dekker lekkasje/AM-sidespor
+            }
+            if (!harmonic && mag (b) > aliasMag) { aliasMag = mag (b); aliasBin = b; }
+        }
+
+        const double relDb = 20.0 * std::log10 (aliasMag / fundMag + 1.0e-30);
+        report (relDb <= -60.0, 3, "alias ved " + std::to_string (aliasBin * binHz) + " Hz ligger " +
+                std::to_string (relDb) + " dB under grunntonen (grense -60 dB)");
+    }
+
+    // ------------------------------------------------------------------
+    // Kriterium 4: støygulv — stille inngang gir utgang under -90 dBFS
+    {
+        // støygulv måles på en helt fresh prosessor (uten tilstands-historie)
+        std::unique_ptr<juce::AudioProcessor> p2 (createPluginFilter());
+        p2->prepareToPlay (sr, blockSize);
+        setParam (*p2, CathodeDriftParams::drive, 0.7f);
+        setParam (*p2, CathodeDriftParams::autoComp, 1.0f);
+        auto r = renderSilence (*p2, 2.0);
+        auto& proc2 = static_cast<CathodeDriftAudioProcessor&> (*p2);
+        const double floorDb = rmsDbOf (r.left, size_t (1.5 * sr), r.left.size());
+        if (std::getenv ("VERIFY_DEBUG"))
+        {
+            std::printf ("  støygulv-chunks:");
+            for (int c = 0; c < 4; ++c)
+                std::printf (" %.2f", rmsDbOf (r.left, size_t ((1.5 + c * 0.125) * sr), size_t ((1.625 + c * 0.125) * sr)));
+            std::printf (" peak=%.8f | procIn=%.1f procOut=%.1f comp=%.2f stageMk=%.2f preampOut=%.8f | raw=%.6f u=%.6f vout=%.6f y=%.8f diff=%.10f hpA=%.10f\n",
+                         peakOf (r.left, size_t (1.5 * sr), r.left.size()),
+                         proc2.dbgInDb.load(), proc2.dbgOutDb.load(), proc2.dbgCompDb.load(), proc2.dbgStageMkDb.load(),
+                         proc2.dbgPreampOut.load(), proc2.dbgRaw.load(), proc2.dbgU.load(), proc2.dbgVout.load(), proc2.dbgY.load(), proc2.dbgDiff.load(), proc2.dbgHpA.load());
+        }
+        report (floorDb < -90.0, 4, "støygulv = " + std::to_string (floorDb) + " dBFS (grense -90 dBFS)");
+    }
+
+    // ------------------------------------------------------------------
+    // Kriterium 5: ingen klikk ved parameterendringer (diskontinuitet ≤ -60 dB utover signalets egen steilhet)
+    {
+        struct Change { const char* id; float value; };
+        const std::vector<Change> changes = {
+            { CathodeDriftParams::inputTrim, 24.0f }, { CathodeDriftParams::drive, 1.0f },
+            { CathodeDriftParams::bias, -1.0f },       { CathodeDriftParams::outTrim, -24.0f },
+            { CathodeDriftParams::ceiling, -12.0f },   { CathodeDriftParams::makeupManual, 24.0f },
+            { CathodeDriftParams::autoComp, 0.0f },
+        };
+
+        double worstExcessDb = -999.0;
+        bool ok = true;
+        for (const auto& c : changes)
+        {
+            const size_t changeAt = size_t (0.5 * sr);
+
+            // r1: parameteret hopper midt i strømmen (glattes av prosessoren)
+            resetParams();
+            setParam (*p, CathodeDriftParams::drive, 0.5f);
+            auto r1 = render (*p, 440.0, -18.0, 1.0,
+                [&] (int blockIdx)
+                {
+                    if (blockIdx == int (0.5 * sr / blockSize))
+                        setParam (*p, c.id, c.value);
+                });
+
+            // r2: samme endelige tilstand, men parameteret satt før render (steady state)
+            resetParams();
+            setParam (*p, CathodeDriftParams::drive, 0.5f);
+            setParam (*p, c.id, c.value);
+            auto r2 = render (*p, 440.0, -18.0, 1.0);
+
+            // Klikk = prøve-til-prøve-steilhet i overgangs-renderet (r1) som overstiger
+            // det steady-state-renderet (r2, samme endelige nivå) noensinne oppnår,
+            // med mer enn -60 dBFS (0.001). Glatte signaler og klippede kanter ligger
+            // i begge render, så de kansellerer i denne sammenligningen.
+            const size_t winEnd = std::min (changeAt + size_t (0.1 * sr), std::min (r1.left.size(), r2.left.size()));
+            double maxSlope1 = 0.0, maxSlope2 = 0.0;
+            for (size_t i = changeAt + 1; i < winEnd; ++i)
+            {
+                maxSlope1 = std::max (maxSlope1, double (std::abs (r1.left[i] - r1.left[i - 1])));
+                maxSlope2 = std::max (maxSlope2, double (std::abs (r2.left[i] - r2.left[i - 1])));
+            }
+            const double excess = maxSlope1 - maxSlope2 - 0.001; // det en ren diskontinuitet ville lagt til
+            const double excessDb = 20.0 * std::log10 (std::max (excess, 1.0e-12) / 0.001);
+            worstExcessDb = std::max (worstExcessDb, excessDb);
+            if (std::getenv ("VERIFY_DEBUG"))
+                std::printf ("  endring %s -> %.2f: maxSlope r1=%.5f r2=%.5f excess=%.2f dB over -60 dBFS\n",
+                             c.id, double (c.value), maxSlope1, maxSlope2, excessDb);
+            if (excess > 0.0)
+                ok = false;
+        }
+        report (ok, 5, "største diskontinuitet ved parameterhopp = " + std::to_string (worstExcessDb) +
+                " dB relativt til -60 dBFS (≤ 0)");
+    }
+
+    std::printf ("\n%s (%d feil)\n", failures == 0 ? "ALLE KRITERIER BESTÅTT" : "FEIL OPPDAGET", failures);
+    return failures;
+}
