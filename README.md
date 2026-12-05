@@ -33,6 +33,20 @@ Or copy manually from `build/CathodeDrift_artefacts/Release/`:
 
 Then rescan plugins in your DAW. The VST3 is the one most DAWs pick up.
 
+### Troubleshooting: macOS says the plugin is "damaged"
+
+Locally built plugins are not notarized, so macOS Gatekeeper can block them with
+*"Cathode Drift.vst3 is damaged and can't be opened"* if the bundle carries the
+`com.apple.quarantine` attribute (e.g. after copying it around). Fix:
+
+```bash
+xattr -dr com.apple.quarantine "$HOME/Library/Audio/Plug-Ins/VST3/Cathode Drift.vst3"
+codesign --force --deep --sign - "$HOME/Library/Audio/Plug-Ins/VST3/Cathode Drift.vst3"
+```
+
+`scripts/install.sh` does this automatically on macOS. For distributing to other
+machines you need a real Apple Developer ID signing + notarization.
+
 ## Building from source
 
 ### macOS (Xcode Command Line Tools)
