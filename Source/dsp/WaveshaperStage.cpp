@@ -12,23 +12,35 @@ void WaveshaperStage::prepare (double newSampleRate, int /*maxBlockSize*/)
 void WaveshaperStage::reset()
 {
     drive01 = 0.0f;
+    boost01 = 0.0f;
     enableMix = 0.0f;
     rmsIn = rmsOut = 0.0f;
     makeupDb = 0.0f;
+    makeupTargetDb = 0.0f;
     saturation = 0.0f;
 }
 
 void WaveshaperStage::setEnabled (bool on) { enableTarget = on ? 1.0f : 0.0f; }
 void WaveshaperStage::setDrive (float d)   { driveTarget01 = juce::jlimit (0.0f, 1.0f, d); }
-void WaveshaperStage::setCurve (int c)     { curve = c == 1 ? 1 : 0; }
+void WaveshaperStage::setBoost (float b)   { boostTarget01 = juce::jlimit (0.0f, 1.0f, b); }
+void WaveshaperStage::setCurve (int c)     { curve = juce::jlimit (0, 3, c); }
 
 float WaveshaperStage::shape (float x) const
 {
-    const float g = static_cast<float> (std::pow (10.0, double (maxDriveDb) * drive01 / 20.0)) * x;
-    if (curve == 0)
-        return std::tanh (g);
-    // asymmetrisk: ulik kne for positiv/negativ halvperiode (kontinuerlig i 0)
-    return g >= 0.0f ? std::tanh (1.25f * g) : std::tanh (0.75f * g);
+    const float gain = static_cast<float> (std::pow (10.0, double (maxDriveDb * drive01 + maxBoostDb * boost01) / 20.0));
+    const float g = gain * x;
+
+    switch (curve)
+    {
+        case 0:  return std::tanh (g);
+        case 1:  // asymmetrisk: ulik kne for positiv/negativ halvperiode (kontinuerlig i 0)
+            return g >= 0.0f ? std::tanh (1.25f * g) : std::tanh (0.75f * g);
+        case 2:  // hard-klipp (ekstremt)
+            return juce::jlimit (-1.0f, 1.0f, g);
+        case 3:  // foldback: bretter kurven tilbake, begrenset til ±1 (ekstremt)
+            return float ((2.0 / M_PI) * std::asin (std::sin (double (g))));
+        default: return std::tanh (g);
+    }
 }
 
 void WaveshaperStage::process (juce::dsp::AudioBlock<float>& block)
@@ -53,6 +65,7 @@ void WaveshaperStage::process (juce::dsp::AudioBlock<float>& block)
         {
             const float dry = data[i];
             drive01 += (driveTarget01 - drive01) * smoothCoef;
+            boost01 += (boostTarget01 - boost01) * smoothCoef;
             enableMix += (enableTarget - enableMix) * mixCoef;
 
             const float wet = shape (dry);
@@ -70,7 +83,8 @@ void WaveshaperStage::process (juce::dsp::AudioBlock<float>& block)
     const float blockRmsOut = float (std::sqrt (sumOut / double (numSamples * chs)));
 
     const float mk = TriodeStage::estimateMakeup (rmsIn, rmsOut);
-    const float makeupTargetDb = juce::jlimit (-24.0f, 24.0f, juce::Decibels::gainToDecibels (mk));
+    const float mkTargetRaw = juce::jlimit (-24.0f, 24.0f, juce::Decibels::gainToDecibels (mk));
+    const float makeupTargetDb = mkTargetRaw;
 
     rmsIn  += (blockRmsIn  - rmsIn)  * rmsCoef;
     rmsOut += (blockRmsOut - rmsOut) * rmsCoef;

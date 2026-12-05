@@ -17,7 +17,8 @@ public:
 
     void setEnabled (bool on);      // glattes internt per prøve
     void setDrive (float drive01);  // 0..1 -> 0..+24 dB inngangsgain
-    void setCurve (int curveIndex); // 0 = tanh, 1 = asym
+    void setBoost (float boost01);  // 0..1 -> ekstra 0..+24 dB (ekstrem-modus)
+    void setCurve (int curveIndex); // 0 = tanh, 1 = asym, 2 = hard, 3 = fold
 
     void process (juce::dsp::AudioBlock<float>& block); // in-place
 
@@ -28,11 +29,14 @@ private:
     float shape (float x) const;
 
     static constexpr float maxDriveDb = 24.0f;
+    static constexpr float maxBoostDb = 24.0f;
 
     double sampleRate = 44100.0;
 
     float driveTarget01 = 0.0f;
+    float boostTarget01 = 0.0f;
     float drive01 = 0.0f;
+    float boost01 = 0.0f;
     int curve = 0;
 
     float enableTarget = 0.0f;
@@ -44,5 +48,6 @@ private:
 
     float rmsIn = 0.0f, rmsOut = 0.0f;
     float makeupDb = 0.0f;
+    float makeupTargetDb = 0.0f;
     float saturation = 0.0f;
 };

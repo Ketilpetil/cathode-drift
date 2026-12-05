@@ -21,10 +21,12 @@ void TriodeStage::reset()
 
     rmsIn = rmsOut = 0.0f;
     makeupDb = 0.0f;
+    makeupTargetDb = 0.0f;
     saturation = 0.0f;
 }
 
 void TriodeStage::setDrive (float drive01) { driveTarget01 = juce::jlimit (0.0f, 1.0f, drive01); }
+void TriodeStage::setBoost (float boost01) { boostTarget01 = juce::jlimit (0.0f, 1.0f, boost01); }
 void TriodeStage::setBias  (float bias01)  { biasTarget01  = juce::jlimit (-1.0f, 1.0f, bias01); }
 
 float TriodeStage::estimateMakeup (float inRms, float outRms)
@@ -42,9 +44,10 @@ float TriodeStage::processSample (float input, int channel)
     auto& s = channels[size_t (channel)];
 
     s.drive01   += (driveTarget01 - s.drive01) * smoothCoef;
+    s.boost01   += (boostTarget01 - s.boost01) * smoothCoef;
     s.biasVolts += (biasTarget01 * biasScale - s.biasVolts) * smoothCoef;
 
-    const float driveGain = static_cast<float> (std::pow (10.0, double (maxDriveDb) * s.drive01 / 20.0));
+    const float driveGain = static_cast<float> (std::pow (10.0, double (maxDriveDb * s.drive01 + maxBoostDb * s.boost01) / 20.0));
     const float raw = input * driveGain * gridScale + s.biasVolts;
 
     // Gitterledning: myk asymmetrisk diode-kne for positiv gitterspenning

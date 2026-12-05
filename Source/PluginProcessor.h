@@ -92,6 +92,7 @@ private:
     float inPowSm  = 0.0f;      // etter input trim, effekt-domene, tau ~100 ms
     float outPowSm = 0.0f;      // før comp (feedforward), effekt-domene, tau ~300 ms
     float ceilingHitSm = 0.0f;
+    float compTargetSm = 0.0f;
 
     juce::AudioBuffer<float> work, tmp8, tmp16;
     double sampleRate = 44100.0;

@@ -8,6 +8,7 @@ namespace CathodeDriftParams
 {
     inline constexpr const char* inputTrim     = "inputTrim";
     inline constexpr const char* drive         = "drive";
+    inline constexpr const char* driveBoost    = "driveBoost";
     inline constexpr const char* bias          = "bias";
     inline constexpr const char* trinnB        = "trinnB";
     inline constexpr const char* trinnBDrive   = "trinnBDrive";
@@ -26,7 +27,8 @@ namespace CathodeDriftParams
     inline constexpr const char* outTrim       = "outTrim";
     inline constexpr const char* ceiling       = "ceiling";
 
-    inline juce::StringArray curveNames() { return { "tanh", "asym" }; }
+    // 0=tanh, 1=asym (som før), 2=hard-klipp, 3=foldback (ekstremt)
+    inline juce::StringArray curveNames() { return { "tanh", "asym", "hard", "fold" }; }
 
     inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     {
@@ -45,6 +47,11 @@ namespace CathodeDriftParams
         layout.add (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { drive, 1 }, "Drive",
             juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.3f));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { driveBoost, 1 }, "Drive Boost",
+            juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("ekstrem")));
 
         layout.add (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { bias, 1 }, "Bias",

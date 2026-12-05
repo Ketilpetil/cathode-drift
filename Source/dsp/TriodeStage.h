@@ -24,8 +24,10 @@ public:
     void reset();
 
     // drive01: 0..1  ->  0..+36 dB inngangsgain
+    // boost01: 0..1  ->  ekstra 0..+24 dB (ekstrem-modus, total opp til +60 dB)
     // bias01:  -1..1  ->  ±4 V gitterbias (overfysiske negative verdier tillates)
     void setDrive (float drive01);
+    void setBoost (float boost01);
     void setBias (float bias01);
 
     // In-place behandling av et (oversamplet) blokk. Trinnet måler selv kort
@@ -58,10 +60,12 @@ private:
     static constexpr float gridClampV  = 0.8f;   // gitterdiode-kne
     static constexpr float outScale    = 1.0f / 25.0f;
     static constexpr float maxDriveDb  = 36.0f;
+    static constexpr float maxBoostDb  = 24.0f;
 
     struct ChannelState
     {
         float drive01 = 0.0f;
+        float boost01 = 0.0f;
         float biasVolts = 0.0f;
         float gridCap = 0.0f;   // koblingskondensator / grid-leak ladning
         float hpX = 0.0f;       // DC-blokk one-pole tilstand
@@ -72,6 +76,7 @@ private:
     int maxBlockSize = 512;
 
     float driveTarget01 = 0.0f;
+    float boostTarget01 = 0.0f;
     float biasTarget01  = 0.0f;
 
     float smoothCoef  = 0.0f;   // 20 ms one-pole for drive/bias
@@ -82,7 +87,8 @@ private:
 
     float rmsIn  = 0.0f;        // glattet kort RMS før trinnet
     float rmsOut = 0.0f;        // glattet kort RMS etter ulinearitet (før makeup)
-    float makeupDb = 0.0f;      // glattet makeup, clamp ±24 dB
+    float makeupDb = 0.0f;
+    float makeupTargetDb = 0.0f;      // glattet makeup, clamp ±24 dB
     float saturation = 0.0f;    // arbeidspunkt 0..1
 
     ChannelState channels[2];

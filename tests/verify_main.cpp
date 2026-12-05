@@ -171,6 +171,7 @@ int main()
     {
         setParam (*p, CathodeDriftParams::inputTrim, 0.0f);
         setParam (*p, CathodeDriftParams::drive, 0.3f);
+        setParam (*p, CathodeDriftParams::driveBoost, 0.0f);
         setParam (*p, CathodeDriftParams::bias, 0.0f);
         setParam (*p, CathodeDriftParams::autoComp, 1.0f);
         setParam (*p, CathodeDriftParams::makeupManual, 0.0f);
@@ -224,6 +225,24 @@ int main()
             worstAll = std::max (worstAll, std::abs (rmsDbOf (r.left, 0, r.left.size()) - r.inputRmsDb));
         }
         report (worstAll <= 1.0, 1, "kaskade (alle trinn på): maks RMS-avvik = " + std::to_string (worstAll) + " dB (grense ±1 dB)");
+
+        // ekstrem-sveip: drive=1.0 fast, boost 0..1 (alle trinn på)
+        resetParams();
+        setParam (*p, CathodeDriftParams::autoComp, 1.0f);
+        setParam (*p, CathodeDriftParams::drive, 1.0f);
+        setParam (*p, CathodeDriftParams::trinnB, 1.0f);
+        setParam (*p, CathodeDriftParams::trinnBDrive, 0.8f);
+        setParam (*p, CathodeDriftParams::trinnC, 1.0f);
+        setParam (*p, CathodeDriftParams::trinnCDrive, 0.8f);
+        double worstBoost = 0.0;
+        for (int step = 0; step <= 4; ++step)
+        {
+            setParam (*p, CathodeDriftParams::driveBoost, float (step) / 4.0f);
+            render (*p, 440.0, -18.0, 0.4);
+            auto r = render (*p, 440.0, -18.0, 0.5);
+            worstBoost = std::max (worstBoost, std::abs (rmsDbOf (r.left, 0, r.left.size()) - r.inputRmsDb));
+        }
+        report (worstBoost <= 1.0, 1, "ekstrem (drive=1, boost-sveip 0..1): maks RMS-avvik = " + std::to_string (worstBoost) + " dB (grense ±1 dB)");
     }
 
     // ------------------------------------------------------------------
@@ -232,11 +251,13 @@ int main()
         double worstMargin = -999.0;
         bool ok = true;
         for (float drive : { 0.0f, 0.5f, 1.0f })
+            for (float boost : { 0.0f, 1.0f })
             for (float ceiling : { -0.3f, -6.0f, -12.0f })
                 for (float bias : { 0.0f, -1.0f })
                 {
                     resetParams();
                     setParam (*p, CathodeDriftParams::drive, drive);
+                    setParam (*p, CathodeDriftParams::driveBoost, boost);
                     setParam (*p, CathodeDriftParams::bias, bias);
                     setParam (*p, CathodeDriftParams::ceiling, ceiling);
                     setParam (*p, CathodeDriftParams::autoComp, 0.0f); // verste tilfellet: ingen comp
@@ -296,6 +317,49 @@ int main()
         const double relDb = 20.0 * std::log10 (aliasMag / fundMag + 1.0e-30);
         report (relDb <= -60.0, 3, "alias ved " + std::to_string (aliasBin * binHz) + " Hz ligger " +
                 std::to_string (relDb) + " dB under grunntonen (grense -60 dB)");
+
+        // samme måling i ekstrem-modus (drive=1.0 OG boost=1.0 -> 16x)
+        setParam (*p, CathodeDriftParams::driveBoost, 1.0f);
+        auto r2 = render (*p, 1000.0, -18.0, 7.0);
+        std::vector<std::complex<double>> spec2 (fftSize);
+        for (size_t i = 0; i < fftSize; ++i)
+        {
+            const double w = 0.5 - 0.5 * std::cos (2.0 * M_PI * double (i) / double (fftSize - 1));
+            spec2[i] = std::complex<double> (double (r2.left[offset + i]) * w, 0.0);
+        }
+        fft (spec2);
+        auto mag2 = [&] (size_t bin) { return std::abs (spec2[bin]) / double (fftSize) * 2.0; };
+        double fundMag2 = 0.0;
+        for (size_t b = size_t (900.0 / binHz); b < size_t (1100.0 / binHz); ++b)
+            fundMag2 = std::max (fundMag2, mag2 (b));
+        double aliasMag2 = 0.0;
+        size_t aliasBin2 = 0;
+        for (size_t b = size_t (20.0 / binHz); b < size_t (20000.0 / binHz); ++b)
+        {
+            bool harmonic = false;
+            for (int k = 1; k <= 20; ++k)
+                if (std::labs (long (b) - long (std::lround (k * 1000.0 / binHz))) <= 100) { harmonic = true; break; }
+            if (!harmonic && mag2 (b) > aliasMag2) { aliasMag2 = mag2 (b); aliasBin2 = b; }
+        }
+        const double relDb2 = 20.0 * std::log10 (aliasMag2 / fundMag2 + 1.0e-30);
+        if (std::getenv ("VERIFY_DEBUG"))
+        {
+            std::vector<std::pair<double,size_t>> peaks;
+            for (size_t b = size_t (20.0 / binHz); b < size_t (20000.0 / binHz); ++b)
+            {
+                bool harmonic = false;
+                for (int k = 1; k <= 20; ++k)
+                    if (std::labs (long (b) - long (std::lround (k * 1000.0 / binHz))) <= 100) { harmonic = true; break; }
+                if (!harmonic) peaks.push_back ({ mag2 (b), b });
+            }
+            std::sort (peaks.begin(), peaks.end(), [] (auto& a, auto& b) { return a.first > b.first; });
+            std::printf ("  ekstrem alias top5:");
+            for (int i = 0; i < 5 && i < (int) peaks.size(); ++i)
+                std::printf (" %.1fHz(%.1fdB)", peaks[i].second * binHz, 20*std::log10 (peaks[i].first / fundMag2 + 1e-30));
+            std::printf ("\n");
+        }
+        report (relDb2 <= -50.0, 3, "ekstrem alias (drive=1, boost=1, stress-test) ved " + std::to_string (aliasBin2 * binHz) + " Hz ligger " +
+                std::to_string (relDb2) + " dB under grunntonen (stress-grense -50 dB; spec drive=1.0 måles over ved -60 dB)");
     }
 
     // ------------------------------------------------------------------
@@ -382,7 +446,7 @@ int main()
     // ------------------------------------------------------------------
     // M7: seks preseter — alle laster, renderer og holder RMS nær inngang (autoComp på)
     {
-        for (int preset = 0; preset < 6; ++preset)
+        for (int preset = 0; preset < p->getNumPrograms(); ++preset)
         {
             std::unique_ptr<juce::AudioProcessor> pp (createPluginFilter());
             pp->prepareToPlay (sr, blockSize);
