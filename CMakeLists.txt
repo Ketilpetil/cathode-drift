@@ -51,6 +51,7 @@ target_sources(CathodeDrift PRIVATE
 target_include_directories(CathodeDrift PRIVATE Source)
 
 target_compile_definitions(CathodeDrift PUBLIC
+    _USE_MATH_DEFINES   # MSVC: definerer M_PI (mangler ellers på Windows)
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
@@ -89,6 +90,7 @@ if (CATHODE_BUILD_TESTS)
         juce::juce_gui_extra
     )
     target_compile_definitions(cathode_verify PRIVATE
+        _USE_MATH_DEFINES
         JUCE_STANDALONE_APPLICATION=1
         JUCE_USE_CURL=0
         JUCE_WEB_BROWSER=0
