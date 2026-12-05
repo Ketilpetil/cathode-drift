@@ -21,7 +21,6 @@ void TriodeStage::reset()
 
     rmsIn = rmsOut = 0.0f;
     makeupDb = 0.0f;
-    makeupTargetDb = 0.0f;
     saturation = 0.0f;
 }
 

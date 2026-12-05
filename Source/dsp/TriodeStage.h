@@ -91,8 +91,7 @@ private:
 
     float rmsIn  = 0.0f;        // glattet kort RMS før trinnet
     float rmsOut = 0.0f;        // glattet kort RMS etter ulinearitet (før makeup)
-    float makeupDb = 0.0f;
-    float makeupTargetDb = 0.0f;      // glattet makeup, clamp ±24 dB
+    float makeupDb = 0.0f;      // glattet makeup, clamp ±24 dB
     float saturation = 0.0f;    // arbeidspunkt 0..1
 
     ChannelState channels[2];

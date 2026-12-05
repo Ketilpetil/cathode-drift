@@ -3,10 +3,12 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
 
-// Egen editor (M9): teip-estetikk med levende visninger —
-// scope (inn/ut), overføringskurver per trinn, nivåmålere, metnings-LEDs,
-// ceiling-indikator, drift-strip og multibånd-visning. Alt reagerer på
-// parameterendringer og på lyden via atomiske meter-verdier fra prosessoren.
+class StagePanel;
+
+// Egen editor (M9/M10): signalkjede organisert som pedalbrett — hver modul
+// (IN, PREAMP, TRINN B, TRINN C, DRIFT, MULTIBAND, OUT) i eget panel i
+// signalflytens rekkefølge; venstre kolonne er monitor (scope, kurver,
+// målere, LEDs, drift, bånd).
 class CathodeDriftEditor final : public juce::AudioProcessorEditor,
                                 private juce::Timer
 {
@@ -21,22 +23,23 @@ public:
 private:
     CathodeDriftAudioProcessor& proc;
 
-    void addKnob (const char* paramId, const juce::String& label);
-    void addToggle (const char* paramId, const juce::String& label);
-    void addChoice (const char* paramId, const juce::String& label);
-
-    std::vector<std::pair<juce::Component*, juce::Label*>> controlCells; // i rekkefølge
-    std::vector<std::unique_ptr<juce::Slider>> sliders;
-    std::vector<std::unique_ptr<juce::ToggleButton>> toggles;
-    std::vector<std::unique_ptr<juce::ComboBox>> combos;
-    std::vector<std::unique_ptr<juce::Label>> labels;
-    std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>> sliderAttachments;
-    std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>> buttonAttachments;
-    std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>> comboAttachments;
+    void addKnob   (StagePanel&, const char* paramId, const juce::String& label);
+    void addToggle (StagePanel&, const char* paramId, const juce::String& label);
+    void addCycle  (StagePanel&, const char* paramId, const juce::String& label);
 
     juce::ComboBox presetBox;
     juce::Label titleLabel;
+    std::unique_ptr<juce::LookAndFeel> laf;
 
+    std::vector<std::unique_ptr<StagePanel>> panels;
+    std::vector<std::unique_ptr<juce::Slider>> sliders;
+    std::vector<std::unique_ptr<juce::ToggleButton>> toggles;
+    std::vector<std::unique_ptr<juce::TextButton>> cycles; // klikk-for-å-bla kurveknapper
+    std::vector<std::unique_ptr<juce::Label>> labels;
+    std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>> sliderAttachments;
+    std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>> buttonAttachments;
+
+    std::unique_ptr<juce::Component> monitorPanel;
     std::unique_ptr<juce::Component> scopeView;
     std::unique_ptr<juce::Component> curveView;
     std::unique_ptr<juce::Component> meterView;

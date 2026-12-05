@@ -13,7 +13,6 @@ FetchContent_Declare(
     GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
     GIT_TAG        8.0.9
     GIT_SHALLOW    TRUE
-    SOURCE_DIR     ${CMAKE_BINARY_DIR}/JUCE
 )
 FetchContent_MakeAvailable(JUCE)
 
@@ -85,6 +84,7 @@ if (CATHODE_BUILD_TESTS)
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_gui_basics
+        juce::juce_gui_extra
     )
     target_compile_definitions(cathode_verify PRIVATE
         JUCE_STANDALONE_APPLICATION=1

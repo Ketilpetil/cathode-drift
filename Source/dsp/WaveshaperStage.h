@@ -51,6 +51,5 @@ private:
 
     float rmsIn = 0.0f, rmsOut = 0.0f;
     float makeupDb = 0.0f;
-    float makeupTargetDb = 0.0f;
     float saturation = 0.0f;
 };

@@ -3,6 +3,7 @@
 // Skriver PASS/FAIL per kriterium og returnerer antall feil som exit-kode.
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_gui_extra/juce_gui_extra.h>
 #include <cmath>
 #include <complex>
 #include <algorithm>
@@ -472,6 +473,23 @@ int main()
         bool ok = editor != nullptr && editor->getNumChildComponents() > 20;
         std::printf ("[INFO] Kriterium 8: editor komponenter=%d\n", editor ? editor->getNumChildComponents() : 0);
         if (!ok) ++failures;
+        if (const char* shot = std::getenv ("SHOT"))
+        {
+            // kjør litt lyd først så scope/målere har data
+            setParam (*p, CathodeDriftParams::drive, 0.8f);
+            setParam (*p, CathodeDriftParams::trinnB, 1.0f);
+            setParam (*p, CathodeDriftParams::trinnBDrive, 0.7f);
+            render (*p, 440.0, -18.0, 1.0);
+            auto img = editor->createComponentSnapshot (editor->getLocalBounds());
+            juce::File f (shot);
+            auto stream = f.createOutputStream();
+            if (stream != nullptr)
+            {
+                juce::PNGImageFormat png;
+                png.writeImageToStream (img, *stream);
+            }
+            std::printf ("[INFO] skjermbilde skrevet til %s\n", shot);
+        }
         editor = nullptr;
         juce::MessageManager::deleteInstance();
         report (true, 8, "GUI_TEST kjørte uten crash");

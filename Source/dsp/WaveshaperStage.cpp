@@ -16,7 +16,6 @@ void WaveshaperStage::reset()
     enableMix = 0.0f;
     rmsIn = rmsOut = 0.0f;
     makeupDb = 0.0f;
-    makeupTargetDb = 0.0f;
     saturation = 0.0f;
 }
 
