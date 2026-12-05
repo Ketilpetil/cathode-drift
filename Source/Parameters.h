@@ -1,0 +1,119 @@
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+
+// Alle parameter-ID-er og bygging av APVTS-layout for Cathode Drift.
+// Maks 20 parametere totalt (19 stk her).
+namespace CathodeDriftParams
+{
+    inline constexpr const char* inputTrim     = "inputTrim";
+    inline constexpr const char* drive         = "drive";
+    inline constexpr const char* bias          = "bias";
+    inline constexpr const char* trinnB        = "trinnB";
+    inline constexpr const char* trinnBDrive   = "trinnBDrive";
+    inline constexpr const char* trinnBCurve   = "trinnBCurve";
+    inline constexpr const char* trinnC        = "trinnC";
+    inline constexpr const char* trinnCDrive   = "trinnCDrive";
+    inline constexpr const char* trinnCCurve   = "trinnCCurve";
+    inline constexpr const char* driftDepth    = "driftDepth";
+    inline constexpr const char* driftRate     = "driftRate";
+    inline constexpr const char* multiband     = "multiband";
+    inline constexpr const char* bandLow       = "bandLow";
+    inline constexpr const char* bandMid       = "bandMid";
+    inline constexpr const char* bandHigh      = "bandHigh";
+    inline constexpr const char* autoComp      = "autoComp";
+    inline constexpr const char* makeupManual  = "makeupManual";
+    inline constexpr const char* outTrim       = "outTrim";
+    inline constexpr const char* ceiling       = "ceiling";
+
+    inline juce::StringArray curveNames() { return { "tanh", "asym" }; }
+
+    inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
+    {
+        using Parameter = juce::AudioProcessorValueTreeState;
+        juce::AudioProcessorValueTreeState::ParameterLayout layout;
+
+        auto dbRange = [](float lo, float hi)
+        {
+            return juce::NormalisableRange<float> (juce::NormalisableRange<float> (lo, hi), 0.1f);
+        };
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { inputTrim, 1 }, "Input Trim",
+            dbRange (-24.0f, 24.0f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { drive, 1 }, "Drive",
+            juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.3f));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { bias, 1 }, "Bias",
+            juce::NormalisableRange<float> (-1.0f, 1.0f, 0.001f), 0.0f));
+
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { trinnB, 1 }, "Trinn B", false));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { trinnBDrive, 1 }, "Trinn B Drive",
+            juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.0f));
+
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { trinnBCurve, 1 }, "Trinn B Kurve", curveNames(), 0));
+
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { trinnC, 1 }, "Trinn C", false));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { trinnCDrive, 1 }, "Trinn C Drive",
+            juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.0f));
+
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { trinnCCurve, 1 }, "Trinn C Kurve", curveNames(), 0));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { driftDepth, 1 }, "Drift Dybde",
+            juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("%")));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { driftRate, 1 }, "Drift Hastighet",
+            juce::NormalisableRange<float> (0.01f, 0.5f, 0.0001f), 0.05f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { multiband, 1 }, "Multiband", false));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { bandLow, 1 }, "Band Low",
+            juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.0f));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { bandMid, 1 }, "Band Mid",
+            juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.0f));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { bandHigh, 1 }, "Band High",
+            juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.0f));
+
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { autoComp, 1 }, "Auto Comp", true));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { makeupManual, 1 }, "Makeup Manuell",
+            dbRange (-24.0f, 24.0f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { outTrim, 1 }, "Out Trim",
+            dbRange (-24.0f, 12.0f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { ceiling, 1 }, "Ceiling",
+            dbRange (-12.0f, 0.0f), -0.3f,
+            juce::AudioParameterFloatAttributes().withLabel ("dBFS")));
+
+        return layout;
+    }
+}

@@ -1,0 +1,78 @@
+cmake_minimum_required(VERSION 3.22)
+
+project(CathodeDrift VERSION 0.1.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# --- JUCE 8 via FetchContent -------------------------------------------------
+include(FetchContent)
+FetchContent_Declare(
+    JUCE
+    GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
+    GIT_TAG        8.0.9
+    GIT_SHALLOW    TRUE
+    SOURCE_DIR     ${CMAKE_BINARY_DIR}/JUCE
+)
+FetchContent_MakeAvailable(JUCE)
+
+# --- Plugin ------------------------------------------------------------------
+juce_add_plugin(CathodeDrift
+    COMPANY_NAME            "CathodeDriftAudio"
+    COMPANY_WEBSITE         "https://example.invalid/cathodedrift"
+    COMPANY_EMAIL           "dev@example.invalid"
+    PLUGIN_MANUFACTURER_CODE Cdft
+    PLUGIN_CODE             Cdft
+    FORMATS                 VST3 AU Standalone
+    PRODUCT_NAME            "Cathode Drift"
+    PLUGIN_DESCRIPTION      "Hybrid tube preamp / waveshaper with drift, multiband saturation and auto makeup gain"
+    LV2URI                  ""  # LV2 krever ekstra avhengigheter; ikke i bruk
+    IS_SYNTH                FALSE
+    NEEDS_MIDI_INPUT        FALSE
+    NEEDS_MIDI_OUTPUT       FALSE
+    IS_MIDI_EFFECT          FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    COPY_PLUGIN_AFTER_BUILD TRUE
+    VST3_CATEGORIES         Fx
+    AU_MAIN_TYPE            kAudioUnitType_Effect
+    AU_SANDBOX_SAFE         TRUE
+)
+
+target_sources(CathodeDrift PRIVATE
+    Source/PluginProcessor.cpp
+    Source/PluginEditor.cpp
+)
+
+target_include_directories(CathodeDrift PRIVATE Source)
+
+target_compile_definitions(CathodeDrift PUBLIC
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_VST3_HOST_CROSS_PLATFORM_UID=1
+    JUCE_DISPLAY_SPLASH_SCREEN=0
+)
+
+target_link_libraries(CathodeDrift PRIVATE
+    juce::juce_audio_utils
+    juce::juce_dsp
+    juce::juce_core
+    juce::juce_audio_processors
+    juce::juce_graphics
+    juce::juce_gui_basics
+    PUBLIC
+    juce::juce_recommended_warning_flags
+    juce::juce_recommended_config_flags
+    juce::juce_recommended_lto_flags
+)
+
+# Strengere advarsler for egen kode (krav: kompiler uten advarsler)
+if (CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(CathodeDrift PRIVATE
+        -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion
+        -Wold-style-cast -Wnon-virtual-dtor -Woverloaded-virtual -Wnull-dereference
+        -Wdouble-promotion -Wformat=2
+    )
+elseif (MSVC)
+    target_compile_options(CathodeDrift PRIVATE /W4 /WX- /permissive-)
+endif()
