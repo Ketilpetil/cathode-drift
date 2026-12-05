@@ -5,6 +5,9 @@
 #include "Parameters.h"
 #include "dsp/SmoothedParam.h"
 #include "dsp/TriodeStage.h"
+#include "dsp/WaveshaperStage.h"
+#include "dsp/DriftModulator.h"
+#include "dsp/MultibandStage.h"
 
 // Cathode Drift — hybrid røreffekt (VST3/AU/Standalone).
 //
@@ -39,6 +42,8 @@ public:
     const juce::String getProgramName (int index) override;
     void changeProgramName (int index, const juce::String& newName) override;
 
+    void applyPreset (int index);
+
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
@@ -67,6 +72,13 @@ private:
     juce::dsp::Oversampling<float> os8  { 2, 3, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true };
     juce::dsp::Oversampling<float> os16 { 2, 4, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true };
     TriodeStage preamp8, preamp16;
+    WaveshaperStage shaperB8, shaperC8, shaperB16, shaperC16;
+
+    // --- 5) termisk drift: én modulator per trinn, ulikt frø ---
+    DriftModulator driftA { }, driftB { }, driftC { };
+
+    // --- 6) multibåndsmetning ved base-rate ---
+    MultibandStage multibandStage;
     float xf16 = 0.0f;          // kryssfade 8x -> 16x
     bool highTarget = false;    // hysterese for 16x
     int latencySamples = 0;
@@ -83,6 +95,7 @@ private:
 
     juce::AudioBuffer<float> work, tmp8, tmp16;
     double sampleRate = 44100.0;
+    int currentProgram = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CathodeDriftAudioProcessor)
 };

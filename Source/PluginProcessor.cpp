@@ -19,11 +19,98 @@ bool CathodeDriftAudioProcessor::producesMidi() const { return false; }
 bool CathodeDriftAudioProcessor::isMidiEffect() const { return false; }
 double CathodeDriftAudioProcessor::getTailLengthSeconds() const { return 0.0; }
 
-int CathodeDriftAudioProcessor::getNumPrograms()       { return 1; }
-int CathodeDriftAudioProcessor::getCurrentProgram()    { return 0; }
-void CathodeDriftAudioProcessor::setCurrentProgram (int) {}
-const juce::String CathodeDriftAudioProcessor::getProgramName (int) { return {}; }
+int CathodeDriftAudioProcessor::getNumPrograms()    { return 6; }
+int CathodeDriftAudioProcessor::getCurrentProgram() { return currentProgram; }
+
+void CathodeDriftAudioProcessor::setCurrentProgram (int index)
+{
+    if (index >= 0 && index < getNumPrograms())
+    {
+        currentProgram = index;
+        applyPreset (index);
+    }
+}
+
+const juce::String CathodeDriftAudioProcessor::getProgramName (int index)
+{
+    switch (index)
+    {
+        case 0: return "Clean Glass";
+        case 1: return "Warm Edge";
+        case 2: return "Cascade Bloom";
+        case 3: return "Overphysical";
+        case 4: return "Living Amp";
+        case 5: return "Spectral Iron";
+        default: return {};
+    }
+}
+
 void CathodeDriftAudioProcessor::changeProgramName (int, const juce::String&) {}
+
+static void setP (juce::AudioProcessorValueTreeState& apvts, const char* id, float value)
+{
+    if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (apvts.getParameter (id)))
+        rp->setValueNotifyingHost (rp->convertTo0to1 (value));
+}
+
+void CathodeDriftAudioProcessor::applyPreset (int index)
+{
+    using namespace CathodeDriftParams;
+    // defaults
+    setP (apvts, inputTrim, 0.0f);  setP (apvts, drive, 0.3f);     setP (apvts, bias, 0.0f);
+    setP (apvts, trinnB, 0.0f);     setP (apvts, trinnBDrive, 0.0f); setP (apvts, trinnBCurve, 0.0f);
+    setP (apvts, trinnC, 0.0f);     setP (apvts, trinnCDrive, 0.0f); setP (apvts, trinnCCurve, 0.0f);
+    setP (apvts, driftDepth, 0.0f); setP (apvts, driftRate, 0.05f);
+    setP (apvts, multiband, 0.0f);
+    setP (apvts, bandLow, 0.0f);    setP (apvts, bandMid, 0.0f);    setP (apvts, bandHigh, 0.0f);
+    setP (apvts, autoComp, 1.0f);   setP (apvts, makeupManual, 0.0f);
+    setP (apvts, outTrim, 0.0f);    setP (apvts, ceiling, -0.3f);
+
+    switch (index)
+    {
+        case 0: // Clean Glass: kun preamp, lav drive, ingen drift
+            setP (apvts, drive, 0.15f);
+            break;
+        case 1: // Warm Edge: preamp i metningsgrensen, mild drift
+            setP (apvts, drive, 0.75f);
+            setP (apvts, bias, 0.1f);
+            setP (apvts, driftDepth, 0.3f);
+            setP (apvts, driftRate, 0.05f);
+            break;
+        case 2: // Cascade Bloom: alle tre trinn, moderat drive, autoComp på
+            setP (apvts, drive, 0.5f);
+            setP (apvts, trinnB, 1.0f); setP (apvts, trinnBDrive, 0.5f); setP (apvts, trinnBCurve, 0.0f);
+            setP (apvts, trinnC, 1.0f); setP (apvts, trinnCDrive, 0.5f); setP (apvts, trinnCCurve, 0.0f);
+            setP (apvts, driftDepth, 0.2f); setP (apvts, driftRate, 0.1f);
+            setP (apvts, autoComp, 1.0f);
+            break;
+        case 3: // Overphysical: negativ bias, asymmetriske kurver (invert-lignende), 16x via drive 1.0
+            setP (apvts, drive, 1.0f);
+            setP (apvts, bias, -0.8f);
+            setP (apvts, trinnB, 1.0f); setP (apvts, trinnBDrive, 0.8f); setP (apvts, trinnBCurve, 1.0f);
+            setP (apvts, trinnC, 1.0f); setP (apvts, trinnCDrive, 0.8f); setP (apvts, trinnCCurve, 1.0f);
+            setP (apvts, autoComp, 1.0f);
+            break;
+        case 4: // Living Amp: tre trinn, dyp sakte drift, mildt multibånd
+            setP (apvts, drive, 0.5f);
+            setP (apvts, trinnB, 1.0f); setP (apvts, trinnBDrive, 0.4f);
+            setP (apvts, trinnC, 1.0f); setP (apvts, trinnCDrive, 0.4f);
+            setP (apvts, driftDepth, 0.8f); setP (apvts, driftRate, 0.02f);
+            setP (apvts, multiband, 1.0f);
+            setP (apvts, bandLow, 0.2f); setP (apvts, bandMid, 0.3f); setP (apvts, bandHigh, 0.5f);
+            setP (apvts, autoComp, 1.0f);
+            break;
+        case 5: // Spectral Iron: kraftig toppbåndsmetning, preamp + trinn B
+            setP (apvts, drive, 0.6f);
+            setP (apvts, trinnB, 1.0f); setP (apvts, trinnBDrive, 0.7f); setP (apvts, trinnBCurve, 1.0f);
+            setP (apvts, multiband, 1.0f);
+            setP (apvts, bandLow, 0.0f); setP (apvts, bandMid, 0.3f); setP (apvts, bandHigh, 1.0f);
+            setP (apvts, autoComp, 1.0f);
+            break;
+        default:
+            break;
+    }
+}
 
 void CathodeDriftAudioProcessor::prepareToPlay (double newSampleRate, int samplesPerBlock)
 {
@@ -36,6 +123,16 @@ void CathodeDriftAudioProcessor::prepareToPlay (double newSampleRate, int sample
 
     preamp8.prepare  (sampleRate * 8.0,  samplesPerBlock * 8);
     preamp16.prepare (sampleRate * 16.0, samplesPerBlock * 16);
+    shaperB8.prepare  (sampleRate * 8.0,  samplesPerBlock * 8);
+    shaperC8.prepare  (sampleRate * 8.0,  samplesPerBlock * 8);
+    shaperB16.prepare (sampleRate * 16.0, samplesPerBlock * 16);
+    shaperC16.prepare (sampleRate * 16.0, samplesPerBlock * 16);
+
+    driftA.prepare (sampleRate, 0x1A2B3C01u);
+    driftB.prepare (sampleRate, 0x5EED5EEDu);
+    driftC.prepare (sampleRate, 0xC0FFEE42u);
+
+    multibandStage.prepare (sampleRate, samplesPerBlock);
 
     for (auto* p : { &trimDb, &driveP, &biasP, &outTrimDb, &ceilingDb, &compDb })
         p->prepare (sampleRate, 0.020f);
@@ -125,11 +222,38 @@ void CathodeDriftAudioProcessor::processBlockFloat (juce::AudioBuffer<float>& bu
     inPowSm += (blockInPow - inPowSm) * inPowCoef; // glatting i effekt-domene (kvadrat)
     inputRmsDb.store (juce::jmax (-120.0f, float (10.0 * std::log10 (double (juce::jmax (inPowSm, 1.0e-12f))))));
 
+    // --- 5) termisk drift: bias-modulering per aktivt trinn (RMS måles før dette punktet) ---
+    const float driftDepth = paramF (CathodeDriftParams::driftDepth);
+    const float driftRate  = paramF (CathodeDriftParams::driftRate);
+    driftA.setRate (driftRate); driftA.setDepth (driftDepth);
+    driftB.setRate (driftRate); driftB.setDepth (driftDepth);
+    driftC.setRate (driftRate); driftC.setDepth (driftDepth);
+    const float biasEff = juce::jlimit (-1.0f, 1.0f, biasRaw + driftA.next() * 2.0f * driftDepth);
+
     // --- 2) oversampling: kjør både 8x og 16x, kryssfade ved bytte ---
     preamp8.setDrive (driveRaw);
-    preamp8.setBias (biasRaw);
+    preamp8.setBias (biasEff);
     preamp16.setDrive (driveRaw);
-    preamp16.setBias (biasRaw);
+    preamp16.setBias (biasEff);
+
+    // --- 4) waveshaper B og C (M4), hver med av/på, drive, kurve ---
+    const bool  bOn = paramB (CathodeDriftParams::trinnB);
+    const float bDrv = juce::jlimit (0.0f, 1.0f, paramF (CathodeDriftParams::trinnBDrive) + driftB.next() * 0.5f * driftDepth);
+    const int   bCrv = int (paramF (CathodeDriftParams::trinnBCurve));
+    const bool  cOn = paramB (CathodeDriftParams::trinnC);
+    const float cDrv = juce::jlimit (0.0f, 1.0f, paramF (CathodeDriftParams::trinnCDrive) + driftC.next() * 0.5f * driftDepth);
+    const int   cCrv = int (paramF (CathodeDriftParams::trinnCCurve));
+
+    shaperB8.setEnabled (bOn);  shaperB8.setDrive (bDrv);  shaperB8.setCurve (bCrv);
+    shaperC8.setEnabled (cOn);  shaperC8.setDrive (cDrv);  shaperC8.setCurve (cCrv);
+    shaperB16.setEnabled (bOn); shaperB16.setDrive (bDrv); shaperB16.setCurve (bCrv);
+    shaperC16.setEnabled (cOn); shaperC16.setDrive (cDrv); shaperC16.setCurve (cCrv);
+
+    // --- 6) multibånd ---
+    multibandStage.setEnabled (paramB (CathodeDriftParams::multiband));
+    multibandStage.setBandWeights (paramF (CathodeDriftParams::bandLow),
+                              paramF (CathodeDriftParams::bandMid),
+                              paramF (CathodeDriftParams::bandHigh));
 
     juce::dsp::AudioBlock<float> workBlock (work);
     workBlock = workBlock.getSubBlock (0, size_t (numSamples));
@@ -137,9 +261,14 @@ void CathodeDriftAudioProcessor::processBlockFloat (juce::AudioBuffer<float>& bu
     auto up8  = os8.processSamplesUp (workBlock);
     auto up16 = os16.processSamplesUp (workBlock);
 
-    // --- 3) triode-preamp i oversamplet domene ---
+    // --- 3) triode-preamp -> 4) waveshaper B -> C, i oversamplet domene ---
     preamp8.process (up8);
+    shaperB8.process (up8);
+    shaperC8.process (up8);
+
     preamp16.process (up16);
+    shaperB16.process (up16);
+    shaperC16.process (up16);
     dbgPreampOut.store (preamp8.dbgLast.load());
     dbgU.store (preamp8.dbgU.load());
     dbgVout.store (preamp8.dbgVout.load());
@@ -175,6 +304,7 @@ void CathodeDriftAudioProcessor::processBlockFloat (juce::AudioBuffer<float>& bu
     {
         xf16 += (xfTarget - xf16) * xfCoef;
         const float a = 1.0f - xf16;
+        multibandStage.updateMix();
 
         // per-prøve glattede gain-verdier (én avlesning per parameter per prøve)
         const float compGain    = juce::Decibels::decibelsToGain (compDb.getNext());
@@ -194,6 +324,9 @@ void CathodeDriftAudioProcessor::processBlockFloat (juce::AudioBuffer<float>& bu
             }
 
             float x = a * delayed8 + xf16 * tmp16.getSample (ch, i);
+
+            // 6) multibåndsmetning (base-rate, etter nedoversampling)
+            x = multibandStage.processSample (x, ch);
 
             // mål ut-effekt før comp (feedforward-målepunkt for auto-comp)
             sumOut += double (x) * double (x);
@@ -223,8 +356,8 @@ void CathodeDriftAudioProcessor::processBlockFloat (juce::AudioBuffer<float>& bu
     outputCeilingHit.store (ceilingHitSm);
 
     stageSaturation[0].store ((1.0f - xf16) * preamp8.getSaturation() + xf16 * preamp16.getSaturation());
-    stageSaturation[1].store (0.0f);
-    stageSaturation[2].store (0.0f);
+    stageSaturation[1].store ((1.0f - xf16) * shaperB8.getSaturation() + xf16 * shaperB16.getSaturation());
+    stageSaturation[2].store ((1.0f - xf16) * shaperC8.getSaturation() + xf16 * shaperC16.getSaturation());
 
     auto& proc = *this;
     proc.dbgInDb.store (float (10.0 * std::log10 (double (juce::jmax (inPowSm, 1.0e-12f)))));

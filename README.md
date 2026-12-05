@@ -59,9 +59,15 @@ ninja -C build cathode_verify
 - [x] M1 — kompilerbart skall, alle parametere registrert
 - [x] M2 — preamp (TriodeStage) + gain-arkitektur (input trim, 8x/16x oversampling,
       per-trinn makeup, auto-comp, ceiling)
-- [x] M3 — verifikasjonsskript: alle 5 målkriterier PASS (RMS ±0.25 dB, ceiling eksakt,
-      alias -77 dB, støygulv -300 dBFS, ingen klikk)
-- [ ] M4 — waveshaper-trinn B og C
-- [ ] M5 — termisk drift
-- [ ] M6 — multibåndsmetning
-- [ ] M7 — seks starter-preseter
+- [x] M3 — verifikasjonsskript: alle målkriterier PASS (RMS ±0.25 dB, ceiling eksakt,
+      alias -85 dB, støygulv -300 dBFS, ingen klikk, kaskade 0.06 dB)
+- [x] M4 — waveshaper-trinn B og C (tanh/asym, egen drive, per-trinn makeup)
+- [x] M5 — termisk drift (0.01–0.5 Hz, ulikt frø per trinn)
+- [x] M6 — multibåndsmetning (LR4 @ 200 Hz / 2 kHz)
+- [x] M7 — seks starter-preseter: Clean Glass, Warm Edge, Cascade Bloom,
+      Overphysical, Living Amp, Spectral Iron
+
+## Preseter
+
+`Clean Glass`, `Warm Edge`, `Cascade Bloom`, `Overphysical`, `Living Amp`, `Spectral Iron`
+— se `CathodeDriftAudioProcessor::applyPreset()`.

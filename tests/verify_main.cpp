@@ -207,6 +207,23 @@ int main()
             }
         }
         report (worst <= 1.0, 1, "maks RMS-avvik ved drive-sveip 0..1 = " + std::to_string (worst) + " dB (grense ±1 dB)");
+
+        // samme sveip med alle tre trinn aktivert (kaskade-sanity)
+        resetParams();
+        setParam (*p, CathodeDriftParams::autoComp, 1.0f);
+        setParam (*p, CathodeDriftParams::trinnB, 1.0f);
+        setParam (*p, CathodeDriftParams::trinnBDrive, 0.6f);
+        setParam (*p, CathodeDriftParams::trinnC, 1.0f);
+        setParam (*p, CathodeDriftParams::trinnCDrive, 0.6f);
+        double worstAll = 0.0;
+        for (int step = 0; step <= 10; ++step)
+        {
+            setParam (*p, CathodeDriftParams::drive, float (step) / 10.0f);
+            render (*p, 440.0, -18.0, 0.4);
+            auto r = render (*p, 440.0, -18.0, 0.5);
+            worstAll = std::max (worstAll, std::abs (rmsDbOf (r.left, 0, r.left.size()) - r.inputRmsDb));
+        }
+        report (worstAll <= 1.0, 1, "kaskade (alle trinn på): maks RMS-avvik = " + std::to_string (worstAll) + " dB (grense ±1 dB)");
     }
 
     // ------------------------------------------------------------------
@@ -360,6 +377,26 @@ int main()
         }
         report (ok, 5, "største diskontinuitet ved parameterhopp = " + std::to_string (worstExcessDb) +
                 " dB relativt til -60 dBFS (≤ 0)");
+    }
+
+    // ------------------------------------------------------------------
+    // M7: seks preseter — alle laster, renderer og holder RMS nær inngang (autoComp på)
+    {
+        for (int preset = 0; preset < 6; ++preset)
+        {
+            std::unique_ptr<juce::AudioProcessor> pp (createPluginFilter());
+            pp->prepareToPlay (sr, blockSize);
+            pp->setCurrentProgram (preset);
+            auto name = pp->getProgramName (preset);
+            auto r = render (*pp, 440.0, -18.0, 0.3);
+            render (*pp, 440.0, -18.0, 0.3); // konvergens
+            auto r2 = render (*pp, 440.0, -18.0, 0.5);
+            const double dev = std::abs (rmsDbOf (r2.left, 0, r2.left.size()) - r2.inputRmsDb);
+            const double peak = peakOf (r2.left, 0, r2.left.size());
+            bool ok = dev <= 3.0 && peak <= 1.0;
+            report (ok, 7, "preset '" + std::string (name.toStdString()) + "': RMS-avvik " +
+                    std::to_string (dev) + " dB, peak " + std::to_string (peak));
+        }
     }
 
     std::printf ("\n%s (%d feil)\n", failures == 0 ? "ALLE KRITERIER BESTÅTT" : "FEIL OPPDAGET", failures);

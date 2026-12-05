@@ -43,6 +43,8 @@ target_sources(CathodeDrift PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
     Source/dsp/TriodeStage.cpp
+    Source/dsp/WaveshaperStage.cpp
+    Source/dsp/MultibandStage.cpp
 )
 
 target_include_directories(CathodeDrift PRIVATE Source)
