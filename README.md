@@ -12,12 +12,32 @@ cathode-drift/
 ├── CMakeLists.txt            # JUCE 8 via FetchContent, C++17, VST3+AU+Standalone
 ├── Source/
 │   ├── Parameters.h          # alle 19 parameter-ID-er + APVTS-layout
-│   ├── PluginProcessor.h/.cpp
-│   └── PluginEditor.h/.cpp   # M1: GenericAudioProcessorEditor (innebygd)
+│   ├── PluginProcessor.h/.cpp# signalkjede + APVTS + atomiske meter-verdier
+│   ├── PluginEditor.h/.cpp   # M1: GenericAudioProcessorEditor (innebygd)
+│   └── dsp/
+│       ├── TriodeStage.*     # WDF-inspirert triode-preamp (Child-Langmuir + Newton)
+│       ├── WaveshaperStage.* # trinn B/C: tanh / asym, egen drive, per-trinn makeup
+│       ├── DriftModulator.h  # termisk drift: sakte LFO per trinn, ulikt frø
+│       ├── MultibandStage.*  # 3 bånd, LR4-kryssfiltre 200 Hz / 2 kHz
+│       ├── CeilingLimiter.h  # alltid-aktiv sinus-kne som ender på ceiling
+│       └── SmoothedParam.h   # one-pole parameter-glatting
+├── tests/
+│   └── verify_main.cpp       # verifikasjonsharness (cathode_verify)
 ├── scripts/
 │   └── build.sh              # byggskript
 └── README.md
 ```
+
+## Signalkjede (fast rekkefølge)
+
+1. Input trim (-24..+24 dB, ref -18 dBFS) + RMS-meter
+2. Oversampling 8x (16x ved drive > 0.8), halfband polyphase, kryssfadet
+3. Triode-preamp (WDF-inspirert)
+4. Waveshaper B og C (av/på, drive, tanh/asym)
+5. Termisk drift (0.01–0.5 Hz, ulikt frø per trinn, dybde 0–100 %)
+6. Multibåndsmetning (LR4 @ 200 Hz / 2 kHz, per-bånd vekt)
+7. Auto gain-comp (matcher kort RMS mot inngang, ~300 ms, valgfri; manuell makeup ellers)
+8. Ceiling (alltid på, ender eksakt på ceiling, default -0.3 dBFS) + out trim
 
 ## Bygg
 
