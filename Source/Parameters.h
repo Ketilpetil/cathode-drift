@@ -30,12 +30,11 @@ namespace CathodeDriftParams
 
     inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     {
-        using Parameter = juce::AudioProcessorValueTreeState;
         juce::AudioProcessorValueTreeState::ParameterLayout layout;
 
         auto dbRange = [](float lo, float hi)
         {
-            return juce::NormalisableRange<float> (juce::NormalisableRange<float> (lo, hi), 0.1f);
+            return juce::NormalisableRange<float> (lo, hi, 0.1f);
         };
 
         layout.add (std::make_unique<juce::AudioParameterFloat> (
