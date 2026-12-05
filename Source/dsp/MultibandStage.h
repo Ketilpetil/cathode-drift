@@ -27,7 +27,7 @@ public:
 private:
     static float saturate (float x, float weight)
     {
-        const float g = 1.0f + 6.0f * weight;
+        const float g = 1.0f + 8.0f * weight;
         return std::tanh (g * x) / std::tanh (g); // liten-signal-gain = 1
     }
 

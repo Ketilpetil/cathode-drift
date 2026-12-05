@@ -92,9 +92,12 @@ ninja -C build cathode_verify
       overføringskurver per trinn (reagerer på drive/boost/bias/kurve), nivåmålere,
       metnings-LEDs per trinn, ceiling-indikator, drift-strip og multibånd-visning
       (vekt + bånd-energi). 20 kontroller (rotasjonsknapper, toggle, kurvevalg) + preset-boks.
-- [x] M10 — GUI organisert som signalkjede-pedalbrett: paneler IN → PREAMP → TRINN B →
-      TRINN C → DRIFT → BANDER → OUT i signalflytens rekkefølge, fargekodet etter kurvene;
+- [x] M10 — GUI organisert som signalkjede-pedalbrett: paneler IN → PREAMP → STAGE B →
+      STAGE C → DRIFT → BANDS → OUT i signalflytens rekkefølge, fargekodet etter kurvene;
       kurvevalg er klikk-for-å-bla-knapper; større fonter; monitor-kolonne til venstre.
+- [x] M11 — Engelsk GUI + hover-forklaringer i statuslinjen nederst; parameter-sjekk
+      (kriterium 9: alle 20 parametere målt til hørbar effekt); bias styrket (±6 V);
+      mer kontrast i bånd-metning (1+8·vekt).
 
 ## GUI
 

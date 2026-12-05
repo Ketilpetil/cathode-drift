@@ -60,7 +60,7 @@ private:
     static constexpr float K  = 0.001f;
 
     static constexpr float gridScale   = 10.0f;  // 0 dBFS ≈ 10 V gitterspenning
-    static constexpr float biasScale   = 4.0f;   // bias01 -1..1 -> ±4 V
+    static constexpr float biasScale   = 6.0f;   // bias01 -1..1 -> ±6 V
     static constexpr float gridClampV  = 0.8f;   // gitterdiode-kne
     static constexpr float outScale    = 1.0f / 25.0f;
     static constexpr float maxDriveDb  = 36.0f;

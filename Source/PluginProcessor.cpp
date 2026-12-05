@@ -163,8 +163,9 @@ void CathodeDriftAudioProcessor::prepareToPlay (double newSampleRate, int sample
 
     multibandStage.prepare (sampleRate, samplesPerBlock);
 
-    for (auto* p : { &trimDb, &driveP, &biasP, &outTrimDb, &ceilingDb, &compDb })
+    for (auto* p : { &trimDb, &driveP, &outTrimDb, &ceilingDb, &compDb })
         p->prepare (sampleRate, 0.020f);
+    biasP.prepare (sampleRate, 0.040f); // bias har størst utslag — lengre glatting mot klikk
 
     latencySamples = int (std::ceil (double (os16.getLatencyInSamples())));
     setLatencySamples (latencySamples);

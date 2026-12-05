@@ -5,7 +5,7 @@ void TriodeStage::prepare (double newSampleRate, int newMaxBlockSize)
     sampleRate   = newSampleRate;
     maxBlockSize = juce::jmax (1, newMaxBlockSize);
 
-    smoothCoef = 1.0f - std::exp (-1.0f / float (0.020 * sampleRate));
+    smoothCoef = 1.0f - std::exp (-1.0f / float (0.040 * sampleRate));
     sampleCoef = 1.0f - std::exp (-1.0f / float (0.040 * sampleRate)); // makeup per prøve, tau 150 ms
     chargeCoef = 1.0f - std::exp (-1.0f / float (0.001 * sampleRate));
     leakCoef   = 1.0f - std::exp (-1.0f / float (0.050 * sampleRate));

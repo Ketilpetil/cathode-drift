@@ -20,12 +20,17 @@ public:
     void resized() override;
     void timerCallback() override;
 
+    void setStatus (const juce::String&); // hover-forklaring nederst i vinduet
+
 private:
     CathodeDriftAudioProcessor& proc;
+    juce::Label statusLabel;
+    std::unique_ptr<juce::MouseListener> hoverListener;
+    void watch (juce::Component& c, const juce::String& tip);
 
-    void addKnob   (StagePanel&, const char* paramId, const juce::String& label);
-    void addToggle (StagePanel&, const char* paramId, const juce::String& label);
-    void addCycle  (StagePanel&, const char* paramId, const juce::String& label);
+    void addKnob   (StagePanel&, const char* paramId, const juce::String& label, const juce::String& tip);
+    void addToggle (StagePanel&, const char* paramId, const juce::String& label, const juce::String& tip);
+    void addCycle  (StagePanel&, const char* paramId, const juce::String& label, const juce::String& tip);
 
     juce::ComboBox presetBox;
     juce::Label titleLabel;

@@ -24,6 +24,21 @@ static void text (juce::Graphics& g, const juce::String& s, juce::Rectangle<floa
     g.drawText (s, r, j);
 }
 
+// Lytter som viser tooltips i statuslinjen nederst
+class HoverListenerImpl : public juce::MouseListener
+{
+public:
+    explicit HoverListenerImpl (CathodeDriftEditor& e) : ed (e) {}
+    void mouseEnter (const juce::MouseEvent& e) override
+    {
+        if (e.eventComponent != nullptr)
+            ed.setStatus (e.eventComponent->getProperties()
+                              .getWithDefault ("cathodeTip", juce::String()).toString());
+    }
+private:
+    CathodeDriftEditor& ed;
+};
+
 // Større fonter overalt i plugin-vinduet
 struct BigFonts final : juce::LookAndFeel_V4
 {
@@ -205,7 +220,7 @@ public:
         g.setColour (dimColour);
         g.drawRect (b, 1.0f);
         g.setFont (juce::Font (juce::FontOptions (13.0f)));
-        text (g, "KURVER (preamp/B/C)", b.removeFromTop (18.0f), juce::Justification::left);
+        text (g, "CURVES (preamp/B/C)", b.removeFromTop (18.0f), juce::Justification::left);
 
         auto plot = b.reduced (6.0f);
         const float midX = plot.getCentreX();
@@ -271,7 +286,7 @@ public:
         g.setColour (dimColour);
         g.drawRect (b, 1.0f);
         g.setFont (juce::Font (juce::FontOptions (13.0f)));
-        text (g, "NIVA dB", b.removeFromTop (18.0f), juce::Justification::centred);
+        text (g, "LEVEL dB", b.removeFromTop (18.0f), juce::Justification::centred);
 
         drawMeter (g, b.removeFromLeft (b.getWidth() * 0.5f).reduced (6.0f), proc.inputRmsDb.load(), "IN");
         drawMeter (g, b.reduced (6.0f), proc.outputRmsDb.load(), "UT");
@@ -310,7 +325,7 @@ public:
         g.setColour (dimColour);
         g.drawRect (b, 1.0f);
         g.setFont (juce::Font (juce::FontOptions (13.0f)));
-        text (g, "METNING / CEILING", b.removeFromTop (18.0f), juce::Justification::centred);
+        text (g, "SAT / CEILING", b.removeFromTop (18.0f), juce::Justification::centred);
 
         auto row = b.reduced (6.0f);
         const char* names[4] = { "PRE", "B", "C", "CEIL" };
@@ -397,7 +412,7 @@ public:
         g.setColour (dimColour);
         g.drawRect (b, 1.0f);
         g.setFont (juce::Font (juce::FontOptions (13.0f)));
-        text (g, "BAND 200Hz/2kHz", b.removeFromTop (18.0f), juce::Justification::centred);
+        text (g, "BANDS 200Hz/2kHz", b.removeFromTop (18.0f), juce::Justification::centred);
 
         auto row = b.reduced (6.0f);
         const char* names[3] = { "LOW", "MID", "HIGH" };
@@ -434,6 +449,14 @@ CathodeDriftEditor::CathodeDriftEditor (CathodeDriftAudioProcessor& p)
     laf = std::make_unique<BigFonts>();
     setLookAndFeel (laf.get());
 
+    hoverListener = std::make_unique<HoverListenerImpl> (*this);
+
+    statusLabel.setText ("Hover a control for a short explanation.", juce::dontSendNotification);
+    statusLabel.setColour (juce::Label::textColourId, dimColour);
+    statusLabel.setFont (juce::Font (juce::FontOptions (12.0f)));
+    statusLabel.setJustificationType (juce::Justification::centredLeft);
+    addAndMakeVisible (statusLabel);
+
     titleLabel.setText ("CATHODE DRIFT", juce::dontSendNotification);
     titleLabel.setFont (juce::Font (juce::FontOptions (26.0f).withStyle ("Bold")));
     titleLabel.setColour (juce::Label::textColourId, amberColour);
@@ -448,6 +471,7 @@ CathodeDriftEditor::CathodeDriftEditor (CathodeDriftAudioProcessor& p)
     presetBox.setColour (juce::ComboBox::backgroundColourId, panelColour);
     presetBox.setColour (juce::ComboBox::textColourId, amberColour);
     addAndMakeVisible (presetBox);
+    watch (presetBox, "Factory presets. The first six are the original starters; Meltdown, Foldback and Iron Wall are extreme.");
 
     // monitor-visninger (venstre kolonne)
     scopeView  = std::make_unique<ScopeView> (proc);
@@ -458,6 +482,12 @@ CathodeDriftEditor::CathodeDriftEditor (CathodeDriftAudioProcessor& p)
     bandView   = std::make_unique<BandView> (proc);
     for (auto* v : { scopeView.get(), curveView.get(), meterView.get(), ledView.get(), driftView.get(), bandView.get() })
         addAndMakeVisible (v);
+    watch (*scopeView,  "Waveform: input (grey) vs output (amber).");
+    watch (*curveView,  "Transfer curves: preamp (amber), stage B (cyan), stage C (magenta). Updates live with drive/boost/bias/curve.");
+    watch (*meterView,  "Input / output RMS level in dBFS.");
+    watch (*ledView,    "Saturation per stage (green/yellow/red) and ceiling activity.");
+    watch (*driftView,  "Thermal drift: slow bias modulation LFO over time.");
+    watch (*bandView,   "Band weights (amber outline) and band energy (fill). Crossovers at 200 Hz / 2 kHz.");
 
     // signalkjede-paneler, venstre -> høyre i signalflytens rekkefølge
     auto makePanel = [&] (const char* title, juce::Colour accent)
@@ -469,42 +499,62 @@ CathodeDriftEditor::CathodeDriftEditor (CathodeDriftAudioProcessor& p)
         return raw;
     };
 
-    auto* pIn   = makePanel ("IN",        dimColour);
-    auto* pPre  = makePanel ("PREAMP",    amberColour);
-    auto* pB    = makePanel ("TRINN B",   cyanColour);
-    auto* pC    = makePanel ("TRINN C",   magentaColour);
-    auto* pDrift= makePanel ("DRIFT",     amberColour);
-    auto* pMb   = makePanel ("BANDER",    greenColour);
-    auto* pOut  = makePanel ("OUT",       dimColour);
+    auto* pIn   = makePanel ("IN",       dimColour);
+    auto* pPre  = makePanel ("PREAMP",   amberColour);
+    auto* pB    = makePanel ("STAGE B",  cyanColour);
+    auto* pC    = makePanel ("STAGE C",  magentaColour);
+    auto* pDrift= makePanel ("DRIFT",    amberColour);
+    auto* pMb   = makePanel ("BANDS",    greenColour);
+    auto* pOut  = makePanel ("OUT",      dimColour);
 
-    addKnob   (*pIn,    CathodeDriftParams::inputTrim, "Trim");
-    addKnob   (*pPre,   CathodeDriftParams::drive, "Drive");
-    addKnob   (*pPre,   CathodeDriftParams::driveBoost, "Boost");
-    addKnob   (*pPre,   CathodeDriftParams::bias, "Bias");
-    addToggle (*pB,     CathodeDriftParams::trinnB, "Pa");
-    addKnob   (*pB,     CathodeDriftParams::trinnBDrive, "Drive");
-    addCycle  (*pB,     CathodeDriftParams::trinnBCurve, "Kurve");
-    addToggle (*pC,     CathodeDriftParams::trinnC, "Pa");
-    addKnob   (*pC,     CathodeDriftParams::trinnCDrive, "Drive");
-    addCycle  (*pC,     CathodeDriftParams::trinnCCurve, "Kurve");
-    addKnob   (*pDrift, CathodeDriftParams::driftDepth, "Dybde");
-    addKnob   (*pDrift, CathodeDriftParams::driftRate, "Rate");
-    addToggle (*pMb,    CathodeDriftParams::multiband, "Pa");
-    addKnob   (*pMb,    CathodeDriftParams::bandLow, "Low");
-    addKnob   (*pMb,    CathodeDriftParams::bandMid, "Mid");
-    addKnob   (*pMb,    CathodeDriftParams::bandHigh, "High");
-    addToggle (*pOut,   CathodeDriftParams::autoComp, "AutoComp");
-    addKnob   (*pOut,   CathodeDriftParams::makeupManual, "Makeup");
-    addKnob   (*pOut,   CathodeDriftParams::outTrim, "Trim");
-    addKnob   (*pOut,   CathodeDriftParams::ceiling, "Ceiling");
+    addKnob   (*pIn,    CathodeDriftParams::inputTrim, "Trim",
+              "Input gain, -24..+24 dB. Reference level is -18 dBFS RMS.");
+    addKnob   (*pPre,   CathodeDriftParams::drive, "Drive",
+              "Preamp drive 0..1 (= 0..+36 dB). Pure tone shaping - output level is auto-compensated.");
+    addKnob   (*pPre,   CathodeDriftParams::driveBoost, "Boost",
+              "EXTREME: +0..+24 dB extra drive on all stages (up to +60 dB total). Level stays matched.");
+    addKnob   (*pPre,   CathodeDriftParams::bias, "Bias",
+              "Grid bias -1..+1 (over-physical negative values allowed). Shifts the operating point and asymmetry.");
+    addToggle (*pB,     CathodeDriftParams::trinnB, "ON",
+              "Enable waveshaper stage B.");
+    addKnob   (*pB,     CathodeDriftParams::trinnBDrive, "Drive",
+              "Stage B drive 0..1 (= 0..+24 dB).");
+    addCycle  (*pB,     CathodeDriftParams::trinnBCurve, "Curve",
+              "Stage B curve - click to cycle: tanh / asym / hard / fold.");
+    addToggle (*pC,     CathodeDriftParams::trinnC, "ON",
+              "Enable waveshaper stage C.");
+    addKnob   (*pC,     CathodeDriftParams::trinnCDrive, "Drive",
+              "Stage C drive 0..1 (= 0..+24 dB).");
+    addCycle  (*pC,     CathodeDriftParams::trinnCCurve, "Curve",
+              "Stage C curve - click to cycle: tanh / asym / hard / fold.");
+    addKnob   (*pDrift, CathodeDriftParams::driftDepth, "Depth",
+              "Thermal drift depth 0-100%: slow bias modulation per active stage.");
+    addKnob   (*pDrift, CathodeDriftParams::driftRate, "Rate",
+              "Drift speed 0.01-0.5 Hz.");
+    addToggle (*pMb,    CathodeDriftParams::multiband, "ON",
+              "Enable 3-band saturation (Linkwitz-Riley crossovers at 200 Hz / 2 kHz).");
+    addKnob   (*pMb,    CathodeDriftParams::bandLow, "Low",
+              "Saturation weight for the low band (below 200 Hz).");
+    addKnob   (*pMb,    CathodeDriftParams::bandMid, "Mid",
+              "Saturation weight for the mid band (200 Hz - 2 kHz).");
+    addKnob   (*pMb,    CathodeDriftParams::bandHigh, "High",
+              "Saturation weight for the high band (above 2 kHz).");
+    addToggle (*pOut,   CathodeDriftParams::autoComp, "Auto",
+              "Auto gain compensation: matches output short-term RMS to input (~300 ms). Drive stays a pure tone parameter.");
+    addKnob   (*pOut,   CathodeDriftParams::makeupManual, "Makeup",
+              "Manual makeup gain -24..+24 dB, used when Auto is off.");
+    addKnob   (*pOut,   CathodeDriftParams::outTrim, "Trim",
+              "Output trim -24..+12 dB (after the ceiling limiter).");
+    addKnob   (*pOut,   CathodeDriftParams::ceiling, "Ceiling",
+              "Output ceiling, always-on soft-knee limiter ending exactly at the ceiling (default -0.3 dBFS).");
 
-    setSize (1180, 720); // til slutt: utløser resized() når alle komponenter finnes
+    setSize (1180, 744); // til slutt: utløser resized() når alle komponenter finnes
     startTimerHz (30);
 }
 
 CathodeDriftEditor::~CathodeDriftEditor() { stopTimer(); setLookAndFeel (nullptr); }
 
-void CathodeDriftEditor::addKnob (StagePanel& panel, const char* paramId, const juce::String& labelText)
+void CathodeDriftEditor::addKnob (StagePanel& panel, const char* paramId, const juce::String& labelText, const juce::String& tip)
 {
     auto slider = std::make_unique<juce::Slider> (juce::Slider::RotaryVerticalDrag, juce::Slider::TextBoxBelow);
     slider->setTextBoxStyle (juce::Slider::TextBoxBelow, false, 76, 18);
@@ -522,11 +572,13 @@ void CathodeDriftEditor::addKnob (StagePanel& panel, const char* paramId, const 
     panel.addAndMakeVisible (*slider);
     panel.addAndMakeVisible (*lbl);
     panel.addControl (*slider, lbl.get());
+    watch (*slider, tip);
+    watch (*lbl, tip);
     sliders.push_back (std::move (slider));
     labels.push_back (std::move (lbl));
 }
 
-void CathodeDriftEditor::addToggle (StagePanel& panel, const char* paramId, const juce::String& labelText)
+void CathodeDriftEditor::addToggle (StagePanel& panel, const char* paramId, const juce::String& labelText, const juce::String& tip)
 {
     auto btn = std::make_unique<juce::ToggleButton> (labelText);
     btn->setColour (juce::ToggleButton::textColourId, dimColour);
@@ -535,10 +587,11 @@ void CathodeDriftEditor::addToggle (StagePanel& panel, const char* paramId, cons
         proc.apvts, paramId, *btn));
     panel.addAndMakeVisible (*btn);
     panel.addControl (*btn, nullptr);
+    watch (*btn, tip);
     toggles.push_back (std::move (btn));
 }
 
-void CathodeDriftEditor::addCycle (StagePanel& panel, const char* paramId, const juce::String& labelText)
+void CathodeDriftEditor::addCycle (StagePanel& panel, const char* paramId, const juce::String& labelText, const juce::String& tip)
 {
     auto btn = std::make_unique<CycleButton> (proc, paramId);
     auto lbl = std::make_unique<juce::Label> (juce::String(), labelText);
@@ -548,8 +601,22 @@ void CathodeDriftEditor::addCycle (StagePanel& panel, const char* paramId, const
     panel.addAndMakeVisible (*btn);
     panel.addAndMakeVisible (*lbl);
     panel.addControl (*btn, lbl.get());
+    watch (*btn, tip);
+    watch (*lbl, tip);
     cycles.push_back (std::move (btn));
     labels.push_back (std::move (lbl));
+}
+
+void CathodeDriftEditor::watch (juce::Component& c, const juce::String& tip)
+{
+    c.getProperties().set ("cathodeTip", tip);
+    c.addMouseListener (hoverListener.get(), false);
+}
+
+void CathodeDriftEditor::setStatus (const juce::String& s)
+{
+    if (s.isNotEmpty())
+        statusLabel.setText (s, juce::dontSendNotification);
 }
 
 void CathodeDriftEditor::paint (juce::Graphics& g)
@@ -560,6 +627,8 @@ void CathodeDriftEditor::paint (juce::Graphics& g)
 void CathodeDriftEditor::resized()
 {
     auto r = getLocalBounds().reduced (8);
+
+    statusLabel.setBounds (r.removeFromBottom (24).reduced (6, 2));
 
     auto top = r.removeFromTop (40);
     titleLabel.setBounds (top.removeFromLeft (260));

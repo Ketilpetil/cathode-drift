@@ -58,32 +58,32 @@ namespace CathodeDriftParams
             juce::NormalisableRange<float> (-1.0f, 1.0f, 0.001f), 0.0f));
 
         layout.add (std::make_unique<juce::AudioParameterBool> (
-            juce::ParameterID { trinnB, 1 }, "Trinn B", false));
+            juce::ParameterID { trinnB, 1 }, "Stage B", false));
 
         layout.add (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { trinnBDrive, 1 }, "Trinn B Drive",
+            juce::ParameterID { trinnBDrive, 1 }, "Stage B Drive",
             juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.0f));
 
         layout.add (std::make_unique<juce::AudioParameterChoice> (
-            juce::ParameterID { trinnBCurve, 1 }, "Trinn B Kurve", curveNames(), 0));
+            juce::ParameterID { trinnBCurve, 1 }, "Stage B Curve", curveNames(), 0));
 
         layout.add (std::make_unique<juce::AudioParameterBool> (
-            juce::ParameterID { trinnC, 1 }, "Trinn C", false));
+            juce::ParameterID { trinnC, 1 }, "Stage C", false));
 
         layout.add (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { trinnCDrive, 1 }, "Trinn C Drive",
+            juce::ParameterID { trinnCDrive, 1 }, "Stage C Drive",
             juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.0f));
 
         layout.add (std::make_unique<juce::AudioParameterChoice> (
-            juce::ParameterID { trinnCCurve, 1 }, "Trinn C Kurve", curveNames(), 0));
+            juce::ParameterID { trinnCCurve, 1 }, "Stage C Curve", curveNames(), 0));
 
         layout.add (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { driftDepth, 1 }, "Drift Dybde",
+            juce::ParameterID { driftDepth, 1 }, "Drift Depth",
             juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.0f,
             juce::AudioParameterFloatAttributes().withLabel ("%")));
 
         layout.add (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { driftRate, 1 }, "Drift Hastighet",
+            juce::ParameterID { driftRate, 1 }, "Drift Rate",
             juce::NormalisableRange<float> (0.01f, 0.5f, 0.0001f), 0.05f,
             juce::AudioParameterFloatAttributes().withLabel ("Hz")));
 
@@ -106,7 +106,7 @@ namespace CathodeDriftParams
             juce::ParameterID { autoComp, 1 }, "Auto Comp", true));
 
         layout.add (std::make_unique<juce::AudioParameterFloat> (
-            juce::ParameterID { makeupManual, 1 }, "Makeup Manuell",
+            juce::ParameterID { makeupManual, 1 }, "Manual Makeup",
             dbRange (-24.0f, 24.0f), 0.0f,
             juce::AudioParameterFloatAttributes().withLabel ("dB")));
 

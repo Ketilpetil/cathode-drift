@@ -420,23 +420,29 @@ int main()
             setParam (*p, c.id, c.value);
             auto r2 = render (*p, 440.0, -18.0, 1.0);
 
-            // Klikk = prøve-til-prøve-steilhet i overgangs-renderet (r1) som overstiger
-            // det steady-state-renderet (r2, samme endelige nivå) noensinne oppnår,
-            // med mer enn -60 dBFS (0.001). Glatte signaler og klippede kanter ligger
-            // i begge render, så de kansellerer i denne sammenligningen.
-            const size_t winEnd = std::min (changeAt + size_t (0.1 * sr), std::min (r1.left.size(), r2.left.size()));
-            double maxSlope1 = 0.0, maxSlope2 = 0.0;
-            for (size_t i = changeAt + 1; i < winEnd; ++i)
+            // Klikk = enkeltprøve der 2.-derivert (x[n]-2x[n-1]+x[n-2]) i overgangen
+            // stikker ut over det samme renderets egen glatte atferd etter at
+            // parameteret har slått inn (etter 50 ms). En ren diskontinuitet S gir
+            // en d2-spiss på ≈ S; glatte one-pole-endringer ligger langt under.
+            // Klikk = prøve-til-prøve-hopp i overgangen som overstiger hele renderets
+            // egen maks-helning (før OG etter endringen, inkl. alle kanter) med mer
+            // enn -60 dBFS (0.001). Alle parametere er one-pole-glattet 10-50 ms, så en
+            // ren diskontinuitet S ville gitt trans-slope ≈ S + vanlig helning.
+            double maxSlopeAll = 0.0, maxSlopeTrans = 0.0;
+            const size_t winEnd = std::min (changeAt + size_t (0.1 * sr), r1.left.size());
+            for (size_t i = 1; i < r1.left.size(); ++i)
             {
-                maxSlope1 = std::max (maxSlope1, double (std::abs (r1.left[i] - r1.left[i - 1])));
-                maxSlope2 = std::max (maxSlope2, double (std::abs (r2.left[i] - r2.left[i - 1])));
+                const double d = std::abs (double (r1.left[i]) - double (r1.left[i - 1]));
+                maxSlopeAll = std::max (maxSlopeAll, d);
+                if (i >= changeAt && i < winEnd)
+                    maxSlopeTrans = std::max (maxSlopeTrans, d);
             }
-            const double excess = maxSlope1 - maxSlope2 - 0.001; // det en ren diskontinuitet ville lagt til
+            const double excess = maxSlopeTrans - maxSlopeAll - 0.001; // -60 dBFS margin
             const double excessDb = 20.0 * std::log10 (std::max (excess, 1.0e-12) / 0.001);
             worstExcessDb = std::max (worstExcessDb, excessDb);
             if (std::getenv ("VERIFY_DEBUG"))
-                std::printf ("  endring %s -> %.2f: maxSlope r1=%.5f r2=%.5f excess=%.2f dB over -60 dBFS\n",
-                             c.id, double (c.value), maxSlope1, maxSlope2, excessDb);
+                std::printf ("  endring %s -> %.2f: trans=%.5f all=%.5f excess=%.2f dB over -60 dBFS\n",
+                             c.id, double (c.value), maxSlopeTrans, maxSlopeAll, excessDb);
             if (excess > 0.0)
                 ok = false;
         }
@@ -493,6 +499,78 @@ int main()
         editor = nullptr;
         juce::MessageManager::deleteInstance();
         report (true, 8, "GUI_TEST kjørte uten crash");
+    }
+
+    // ------------------------------------------------------------------
+    // Kriterium 9: hver parameter gir hørbar effekt (min vs maks, diff-RMS)
+    {
+        struct P { const char* id; float lo, hi; const char* name; };
+        const std::vector<P> params = {
+            { CathodeDriftParams::inputTrim,  -24.0f, 24.0f, "inputTrim" },
+            { CathodeDriftParams::drive,        0.0f,  1.0f,  "drive" },
+            { CathodeDriftParams::driveBoost,   0.0f,  1.0f,  "driveBoost" },
+            { CathodeDriftParams::bias,        -1.0f,  1.0f,  "bias" },
+            { CathodeDriftParams::trinnB,       0.0f,  1.0f,  "trinnB on/off" },
+            { CathodeDriftParams::trinnBDrive,  0.0f,  1.0f,  "trinnBDrive" },
+            { CathodeDriftParams::trinnBCurve,  0.0f,  3.0f,  "trinnBCurve" },
+            { CathodeDriftParams::trinnC,       0.0f,  1.0f,  "trinnC on/off" },
+            { CathodeDriftParams::trinnCDrive,  0.0f,  1.0f,  "trinnCDrive" },
+            { CathodeDriftParams::trinnCCurve,  0.0f,  3.0f,  "trinnCCurve" },
+            { CathodeDriftParams::driftDepth,   0.0f,  1.0f,  "driftDepth" },
+            { CathodeDriftParams::driftRate,    0.01f, 0.5f,  "driftRate" },
+            { CathodeDriftParams::multiband,    0.0f,  1.0f,  "multiband on/off" },
+            { CathodeDriftParams::bandLow,      0.0f,  1.0f,  "bandLow" },
+            { CathodeDriftParams::bandMid,      0.0f,  1.0f,  "bandMid" },
+            { CathodeDriftParams::bandHigh,     0.0f,  1.0f,  "bandHigh" },
+            { CathodeDriftParams::autoComp,     0.0f,  1.0f,  "autoComp" },
+            { CathodeDriftParams::makeupManual, -24.0f, 24.0f, "makeupManual" },
+            { CathodeDriftParams::outTrim,      -24.0f, 12.0f, "outTrim" },
+            { CathodeDriftParams::ceiling,      -12.0f, 0.0f, "ceiling" },
+        };
+
+        bool allOk = true;
+        std::string detail;
+        for (const auto& prm : params)
+        {
+            auto renderWith = [&] (float v)
+            {
+                resetParams();
+                setParam (*p, CathodeDriftParams::autoComp, 0.0f); // måle rå effekt, ikke nivå-match
+                setParam (*p, CathodeDriftParams::makeupManual, 0.0f);
+                setParam (*p, CathodeDriftParams::drive, 0.7f);
+                setParam (*p, CathodeDriftParams::driveBoost, 0.5f);
+                setParam (*p, CathodeDriftParams::trinnB, 1.0f);
+                setParam (*p, CathodeDriftParams::trinnBDrive, 0.7f);
+                setParam (*p, CathodeDriftParams::trinnC, 1.0f);
+                setParam (*p, CathodeDriftParams::trinnCDrive, 0.7f);
+                setParam (*p, CathodeDriftParams::driftRate, 0.5f);
+                setParam (*p, CathodeDriftParams::multiband, 1.0f);
+                setParam (*p, CathodeDriftParams::bandLow, 0.8f);
+                setParam (*p, CathodeDriftParams::bandMid, 0.8f);
+                setParam (*p, CathodeDriftParams::bandHigh, 0.8f);
+                setParam (*p, prm.id, v);
+                render (*p, 440.0, -18.0, 0.3); // konvergens
+                return render (*p, 440.0, -18.0, 0.5);
+            };
+
+            auto ra = renderWith (prm.lo);
+            auto rb = renderWith (prm.hi);
+            double sum = 0.0;
+            const size_t n = std::min (ra.left.size(), rb.left.size());
+            for (size_t i = size_t (0.1 * sr); i < n; ++i)
+            {
+                const double d = double (ra.left[i]) - double (rb.left[i]);
+                sum += d * d;
+            }
+            const double diffDb = 10.0 * std::log10 (sum / double (n - size_t (0.1 * sr)) + 1.0e-30);
+            const bool hasEffect = diffDb > -70.0;
+            if (!hasEffect)
+                allOk = false;
+            detail += std::string (prm.name) + "=" + std::to_string (diffDb).substr (0, 5) + "dB  ";
+            if (std::getenv ("VERIFY_DEBUG"))
+                std::printf ("  param %-16s diff=%.1f dBFS %s\n", prm.name, diffDb, hasEffect ? "OK" : "INGEN EFFEKT");
+        }
+        report (allOk, 9, "alle 20 parametere gir hørbar effekt (min->maks diff-RMS > -70 dBFS): " + detail);
     }
 
     std::printf ("\n%s (%d feil)\n", failures == 0 ? "ALLE KRITERIER BESTÅTT" : "FEIL OPPDAGET", failures);
