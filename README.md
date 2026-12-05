@@ -1,5 +1,10 @@
 # Cathode Drift
 
+Made for Weserbergland's fourth album, working title **"Tallin"**.
+
+**Contributors**
+- Ketil Vestrum Einarsen ([@Ketilpetil](https://github.com/Ketilpetil)) — design, DSP, GUI, build & release tooling
+
 Hybrid tube-style saturation plugin (VST3 / AU / Standalone) built with JUCE 8 and CMake.
 Combines a physically motivated triode preamp stage with up to two analytical
 waveshaper stages, thermal drift, multiband saturation, a tone stage, an RMS
