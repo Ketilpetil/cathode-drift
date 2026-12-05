@@ -6,7 +6,19 @@ waveshaper stages, thermal drift, multiband saturation, a tone stage, an RMS
 compressor — and a gain architecture where **drive only controls tone, never
 perceived loudness**.
 
-## Quick install
+## Download (prebuilt binaries)
+
+Grab the latest release: **https://github.com/Ketilpetil/cathode-drift/releases/latest**
+
+| File | Contents | Install |
+|---|---|---|
+| `Cathode-Drift-macOS.zip` | VST3 + AU + Standalone app | unzip, run the `xattr -dr com.apple.quarantine ...` line from INSTALL.txt (plugins are not notarized), copy `.vst3` to `~/Library/Audio/Plug-Ins/VST3/` and `.component` to `~/Library/Audio/Plug-Ins/Components/`, rescan in your DAW |
+| `Cathode-Drift-Windows.zip` | VST3 + Standalone `.exe` | unzip, copy the `.vst3` to `%COMMONPROGRAMFILES%\VST3\`, rescan in your DAW |
+| `Cathode-Drift-Linux.tar.gz` | VST3 + Standalone | extract, copy the `.vst3` to `~/.vst3/` |
+
+Binaries for all three OSes are built automatically by CI (`.github/workflows/release.yml`) on every `v*` tag.
+
+## Quick install (from source)
 
 Build once, then run the install script (copies the binaries to the standard
 plugin folders on your OS):

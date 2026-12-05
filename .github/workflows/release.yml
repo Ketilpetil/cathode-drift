@@ -1,0 +1,87 @@
+name: Release build
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to attach the binaries to'
+        required: false
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest,   name: macOS }
+          - { os: windows-latest, name: Windows }
+          - { os: ubuntu-22.04,   name: Linux }
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux dependencies (JUCE)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential ninja-build pkg-config \
+            libasound2-dev libfreetype6-dev libx11-dev libxext-dev libxinerama-dev \
+            libxrandr-dev libxcursor-dev libxcomposite-dev libgl1-mesa-dev \
+            libcurl4-openssl-dev
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Run verification suite
+        if: runner.os != 'Windows'
+        run: ./build/cathode_verify
+
+      - name: Package macOS (VST3 + AU + Standalone)
+        if: runner.os == 'macOS'
+        run: |
+          set -e
+          cd build/CathodeDrift_artefacts/Release
+          for b in VST3/*.vst3 AU/*.component Standalone/*.app; do
+            xattr -cr "$b" 2>/dev/null || true
+            codesign --force --deep --sign - "$b" 2>/dev/null || true
+          done
+          mkdir -p /tmp/pkg
+          cp -R VST3/*.vst3 AU/*.component Standalone/*.app /tmp/pkg/
+          cat > /tmp/pkg/INSTALL.txt <<'TXT'
+          Cathode Drift - install (macOS)
+          1. Unzip. 2. Terminal: xattr -dr com.apple.quarantine "Cathode Drift.vst3" "Cathode Drift.component" "Cathode Drift.app"
+          3. Copy the .vst3 to ~/Library/Audio/Plug-Ins/VST3/ and the .component to ~/Library/Audio/Plug-Ins/Components/
+          4. Rescan plugins in your DAW.
+          TXT
+          cd /tmp/pkg && zip -qr "$GITHUB_WORKSPACE/Cathode-Drift-macOS.zip" .
+
+      - name: Package Windows (VST3 + Standalone exe)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "build/CathodeDrift_artefacts/Release/VST3/Cathode Drift.vst3",
+            "build/CathodeDrift_artefacts/Release/Standalone/Cathode Drift.exe" `
+            -DestinationPath "$env:GITHUB_WORKSPACE/Cathode-Drift-Windows.zip" -Force
+
+      - name: Package Linux (VST3 + Standalone)
+        if: runner.os == 'Linux'
+        run: |
+          tar -czf "$GITHUB_WORKSPACE/Cathode-Drift-Linux.tar.gz" \
+            -C build/CathodeDrift_artefacts/Release VST3 Standalone
+
+      - name: Attach binaries to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          files: Cathode-Drift-${{ matrix.name }}.*
+          fail_on_unmatched_files: false
