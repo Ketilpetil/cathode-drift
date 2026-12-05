@@ -8,6 +8,8 @@
 #include "dsp/WaveshaperStage.h"
 #include "dsp/DriftModulator.h"
 #include "dsp/MultibandStage.h"
+#include "dsp/ToneStage.h"
+#include "dsp/CompStage.h"
 
 // Cathode Drift — hybrid røreffekt (VST3/AU/Standalone).
 //
@@ -87,6 +89,10 @@ private:
 
     // --- 6) multibåndsmetning ved base-rate ---
     MultibandStage multibandStage;
+
+    // --- 6b) TONE (M12) og 6c) kompressor (M12), også ved base-rate ---
+    ToneStage toneStage;
+    CompStage compStage;
     float xf16 = 0.0f;          // kryssfade 8x -> 16x
     bool highTarget = false;    // hysterese for 16x
     int latencySamples = 0;

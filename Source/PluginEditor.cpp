@@ -505,6 +505,8 @@ CathodeDriftEditor::CathodeDriftEditor (CathodeDriftAudioProcessor& p)
     auto* pC    = makePanel ("STAGE C",  magentaColour);
     auto* pDrift= makePanel ("DRIFT",    amberColour);
     auto* pMb   = makePanel ("BANDS",    greenColour);
+    auto* pTone = makePanel ("TONE",     yellowColour);
+    auto* pComp = makePanel ("COMP",     redColour);
     auto* pOut  = makePanel ("OUT",      dimColour);
 
     addKnob   (*pIn,    CathodeDriftParams::inputTrim, "Trim",
@@ -528,9 +530,9 @@ CathodeDriftEditor::CathodeDriftEditor (CathodeDriftAudioProcessor& p)
     addCycle  (*pC,     CathodeDriftParams::trinnCCurve, "Curve",
               "Stage C curve - click to cycle: tanh / asym / hard / fold.");
     addKnob   (*pDrift, CathodeDriftParams::driftDepth, "Depth",
-              "Thermal drift depth 0-100%: slow bias modulation per active stage.");
+              "Thermal drift depth 0-100%: each active stage's bias/drive slowly wobbles (tube 'warming up'). Full depth = full bias swing.");
     addKnob   (*pDrift, CathodeDriftParams::driftRate, "Rate",
-              "Drift speed 0.01-0.5 Hz.");
+              "Drift speed 0.01-5 Hz.");
     addToggle (*pMb,    CathodeDriftParams::multiband, "ON",
               "Enable 3-band saturation (Linkwitz-Riley crossovers at 200 Hz / 2 kHz).");
     addKnob   (*pMb,    CathodeDriftParams::bandLow, "Low",
@@ -543,12 +545,20 @@ CathodeDriftEditor::CathodeDriftEditor (CathodeDriftAudioProcessor& p)
               "Auto gain compensation: matches output short-term RMS to input (~300 ms). Drive stays a pure tone parameter.");
     addKnob   (*pOut,   CathodeDriftParams::makeupManual, "Makeup",
               "Manual makeup gain -24..+24 dB, used when Auto is off.");
+    addKnob   (*pTone,  CathodeDriftParams::toneLow, "LowCut",
+              "High-pass filter after saturation, 20 Hz - 2 kHz. Tightens the low end of extreme settings. Default 20 Hz = off.");
+    addKnob   (*pTone,  CathodeDriftParams::toneHigh, "HighCut",
+              "Low-pass filter after saturation, 1 - 20 kHz. Tames harshness/fizz in the top. Default 20 kHz = off.");
+    addKnob   (*pComp,  CathodeDriftParams::compThresh, "Thresh",
+              "Compressor threshold -60..-6 dBFS. Above it, the signal is pulled down. Default -60 = off.");
+    addKnob   (*pComp,  CathodeDriftParams::compRatio, "Ratio",
+              "Compressor ratio 1:1 - 20:1. Default 1 = off (transparent).");
     addKnob   (*pOut,   CathodeDriftParams::outTrim, "Trim",
               "Output trim -24..+12 dB (after the ceiling limiter).");
     addKnob   (*pOut,   CathodeDriftParams::ceiling, "Ceiling",
               "Output ceiling, always-on soft-knee limiter ending exactly at the ceiling (default -0.3 dBFS).");
 
-    setSize (1180, 744); // til slutt: utløser resized() når alle komponenter finnes
+    setSize (1300, 744); // til slutt: utløser resized() når alle komponenter finnes
     startTimerHz (30);
 }
 

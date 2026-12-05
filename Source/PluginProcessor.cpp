@@ -162,6 +162,8 @@ void CathodeDriftAudioProcessor::prepareToPlay (double newSampleRate, int sample
     driftC.prepare (sampleRate, 0xC0FFEE42u);
 
     multibandStage.prepare (sampleRate, samplesPerBlock);
+    toneStage.prepare (sampleRate, samplesPerBlock);
+    compStage.prepare (sampleRate, samplesPerBlock);
 
     for (auto* p : { &trimDb, &driveP, &outTrimDb, &ceilingDb, &compDb })
         p->prepare (sampleRate, 0.020f);
@@ -261,7 +263,7 @@ void CathodeDriftAudioProcessor::processBlockFloat (juce::AudioBuffer<float>& bu
     driftA.setRate (driftRate); driftA.setDepth (driftDepth);
     driftB.setRate (driftRate); driftB.setDepth (driftDepth);
     driftC.setRate (driftRate); driftC.setDepth (driftDepth);
-    const float biasEff = juce::jlimit (-1.0f, 1.0f, biasRaw + driftA.next() * 2.0f * driftDepth);
+    const float biasEff = juce::jlimit (-1.0f, 1.0f, biasRaw + driftA.next()); // next() inkluderer allerede depth
 
     // --- 2) oversampling: kjør både 8x og 16x, kryssfade ved bytte ---
     preamp8.setDrive (driveRaw);
@@ -273,10 +275,10 @@ void CathodeDriftAudioProcessor::processBlockFloat (juce::AudioBuffer<float>& bu
 
     // --- 4) waveshaper B og C (M4), hver med av/på, drive, kurve ---
     const bool  bOn = paramB (CathodeDriftParams::trinnB);
-    const float bDrv = juce::jlimit (0.0f, 1.0f, paramF (CathodeDriftParams::trinnBDrive) + driftB.next() * 0.5f * driftDepth);
+    const float bDrv = juce::jlimit (0.0f, 1.0f, paramF (CathodeDriftParams::trinnBDrive) + driftB.next() * 0.5f);
     const int   bCrv = int (paramF (CathodeDriftParams::trinnBCurve));
     const bool  cOn = paramB (CathodeDriftParams::trinnC);
-    const float cDrv = juce::jlimit (0.0f, 1.0f, paramF (CathodeDriftParams::trinnCDrive) + driftC.next() * 0.5f * driftDepth);
+    const float cDrv = juce::jlimit (0.0f, 1.0f, paramF (CathodeDriftParams::trinnCDrive) + driftC.next() * 0.5f);
     const int   cCrv = int (paramF (CathodeDriftParams::trinnCCurve));
 
     shaperB8.setEnabled (bOn);  shaperB8.setDrive (bDrv);  shaperB8.setBoost (boostRaw); shaperB8.setCurve (bCrv);
@@ -285,6 +287,11 @@ void CathodeDriftAudioProcessor::processBlockFloat (juce::AudioBuffer<float>& bu
     shaperC16.setEnabled (cOn); shaperC16.setDrive (cDrv); shaperC16.setBoost (boostRaw); shaperC16.setCurve (cCrv);
 
     // --- 6) multibånd ---
+    toneStage.setLowCutHz (paramF (CathodeDriftParams::toneLow));
+    toneStage.setHighCutHz (paramF (CathodeDriftParams::toneHigh));
+    compStage.setThresholdDb (paramF (CathodeDriftParams::compThresh));
+    compStage.setRatio (paramF (CathodeDriftParams::compRatio));
+
     multibandStage.setEnabled (paramB (CathodeDriftParams::multiband));
     multibandStage.setBandWeights (paramF (CathodeDriftParams::bandLow),
                               paramF (CathodeDriftParams::bandMid),
@@ -335,6 +342,7 @@ void CathodeDriftAudioProcessor::processBlockFloat (juce::AudioBuffer<float>& bu
 
     double sumOut = 0.0;
     double sumFinal = 0.0;
+    double sumPre = 0.0;
 
     for (int i = 0; i < numSamples; ++i)
     {
@@ -364,7 +372,14 @@ void CathodeDriftAudioProcessor::processBlockFloat (juce::AudioBuffer<float>& bu
             // 6) multibåndsmetning (base-rate, etter nedoversampling)
             x = multibandStage.processSample (x, ch);
 
-            // mål ut-effekt før comp (feedforward-målepunkt for auto-comp)
+            // 6b) TONE: high-pass/low-pass etter metning
+            x = toneStage.processSample (x, ch);
+
+            // 6c) kompressor: måler effekt før egen gain, påfører glattet gain per prøve
+            sumPre += double (x) * double (x);
+            x *= compStage.gainNext();
+
+            // mål ut-effekt før auto-comp (feedforward-målepunkt)
             sumOut += double (x) * double (x);
 
             // 7) auto gain-compensation / manuell makeup
@@ -391,6 +406,8 @@ void CathodeDriftAudioProcessor::processBlockFloat (juce::AudioBuffer<float>& bu
     const float outPowCoef = 1.0f - std::exp (-blockDur / 0.060f);
     const float blockOutPow = float (sumOut / double (numSamples * numChannels));
     outPowSm += (blockOutPow - outPowSm) * outPowCoef;
+
+    compStage.updatePower (float (sumPre / double (numSamples * numChannels)), blockDur);
 
     const float hitCoef = 1.0f - std::exp (-blockDur / 0.100f);
     ceilingHitSm += ((ceilingHit ? 1.0f : 0.0f) - ceilingHitSm) * hitCoef;

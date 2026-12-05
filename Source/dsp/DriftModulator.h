@@ -14,7 +14,7 @@ public:
         phase = double (juce::Random (seed).nextFloat()) * 2.0 * M_PI;
     }
 
-    void setRate (float hz)  { rateHz = juce::jlimit (0.01f, 0.5f, hz); }
+    void setRate (float hz)  { rateHz = juce::jlimit (0.01f, 5.0f, hz); }
     void setDepth (float d)  { depth = juce::jlimit (0.0f, 1.0f, d); }
 
     // neste LFO-verdi i [-1, 1]

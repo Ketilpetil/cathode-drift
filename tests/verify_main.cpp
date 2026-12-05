@@ -476,8 +476,16 @@ int main()
     {
         juce::MessageManager::getInstance();
         std::unique_ptr<juce::AudioProcessorEditor> editor (p->createEditor());
-        bool ok = editor != nullptr && editor->getNumChildComponents() > 20;
-        std::printf ("[INFO] Kriterium 8: editor komponenter=%d\n", editor ? editor->getNumChildComponents() : 0);
+        std::function<int (const juce::Component*)> countAll = [&] (const juce::Component* c)
+        {
+            int n = 1;
+            for (int i = 0; i < c->getNumChildComponents(); ++i)
+                n += countAll (c->getChildComponent (i));
+            return n;
+        };
+        const int total = editor != nullptr ? countAll (editor.get()) : 0;
+        bool ok = total > 20;
+        std::printf ("[INFO] Kriterium 8: editor komponenter (rekursivt)=%d\n", total);
         if (!ok) ++failures;
         if (const char* shot = std::getenv ("SHOT"))
         {
@@ -526,6 +534,10 @@ int main()
             { CathodeDriftParams::makeupManual, -24.0f, 24.0f, "makeupManual" },
             { CathodeDriftParams::outTrim,      -24.0f, 12.0f, "outTrim" },
             { CathodeDriftParams::ceiling,      -12.0f, 0.0f, "ceiling" },
+            { CathodeDriftParams::toneLow,        20.0f, 2000.0f, "toneLow" },
+            { CathodeDriftParams::toneHigh,     1000.0f, 20000.0f, "toneHigh" },
+            { CathodeDriftParams::compThresh,    -60.0f, -6.0f, "compThresh" },
+            { CathodeDriftParams::compRatio,      1.0f, 20.0f, "compRatio" },
         };
 
         bool allOk = true;
@@ -570,7 +582,7 @@ int main()
             if (std::getenv ("VERIFY_DEBUG"))
                 std::printf ("  param %-16s diff=%.1f dBFS %s\n", prm.name, diffDb, hasEffect ? "OK" : "INGEN EFFEKT");
         }
-        report (allOk, 9, "alle 20 parametere gir hørbar effekt (min->maks diff-RMS > -70 dBFS): " + detail);
+        report (allOk, 9, "alle 24 parametere gir hørbar effekt (min->maks diff-RMS > -70 dBFS): " + detail);
     }
 
     std::printf ("\n%s (%d feil)\n", failures == 0 ? "ALLE KRITERIER BESTÅTT" : "FEIL OPPDAGET", failures);

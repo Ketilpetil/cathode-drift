@@ -26,6 +26,10 @@ namespace CathodeDriftParams
     inline constexpr const char* makeupManual  = "makeupManual";
     inline constexpr const char* outTrim       = "outTrim";
     inline constexpr const char* ceiling       = "ceiling";
+    inline constexpr const char* toneLow       = "toneLow";   // high-pass kne, Hz
+    inline constexpr const char* toneHigh      = "toneHigh";  // low-pass kne, Hz
+    inline constexpr const char* compThresh    = "compThresh"; // kompressor terskel dBFS
+    inline constexpr const char* compRatio     = "compRatio";  // kompressor ratio
 
     // 0=tanh, 1=asym (som før), 2=hard-klipp, 3=foldback (ekstremt)
     inline juce::StringArray curveNames() { return { "tanh", "asym", "hard", "fold" }; }
@@ -84,8 +88,17 @@ namespace CathodeDriftParams
 
         layout.add (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { driftRate, 1 }, "Drift Rate",
-            juce::NormalisableRange<float> (0.01f, 0.5f, 0.0001f), 0.05f,
+            juce::NormalisableRange<float> (0.01f, 5.0f, 0.0001f), 0.05f,
             juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { compThresh, 1 }, "Comp Threshold",
+            dbRange (-60.0f, -6.0f), -60.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dBFS")));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { compRatio, 1 }, "Comp Ratio",
+            juce::NormalisableRange<float> (1.0f, 20.0f, 0.01f), 1.0f));
 
         layout.add (std::make_unique<juce::AudioParameterBool> (
             juce::ParameterID { multiband, 1 }, "Multiband", false));
@@ -119,6 +132,17 @@ namespace CathodeDriftParams
             juce::ParameterID { ceiling, 1 }, "Ceiling",
             dbRange (-12.0f, 0.0f), -0.3f,
             juce::AudioParameterFloatAttributes().withLabel ("dBFS")));
+
+        // TONE (M12): logaritmiske frekvensområder, default = av
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { toneLow, 1 }, "Tone Low Cut",
+            juce::NormalisableRange<float> (20.0f, 2000.0f, 1.0f, 0.35f), 20.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { toneHigh, 1 }, "Tone High Cut",
+            juce::NormalisableRange<float> (1000.0f, 20000.0f, 10.0f, 0.45f), 20000.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
 
         return layout;
     }

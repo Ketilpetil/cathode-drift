@@ -36,6 +36,8 @@ cathode-drift/
 4. Waveshaper B og C (av/på, drive, tanh/asym)
 5. Termisk drift (0.01–0.5 Hz, ulikt frø per trinn, dybde 0–100 %)
 6. Multibåndsmetning (LR4 @ 200 Hz / 2 kHz, per-bånd vekt)
+6b. TONE: high-pass/low-pass etter metning (default transparent)
+6c. Kompressor (RMS, terskel + ratio, default av)
 7. Auto gain-comp (matcher kort RMS mot inngang, ~300 ms, valgfri; manuell makeup ellers)
 8. Ceiling (alltid på, ender eksakt på ceiling, default -0.3 dBFS) + out trim
 
@@ -96,8 +98,12 @@ ninja -C build cathode_verify
       STAGE C → DRIFT → BANDS → OUT i signalflytens rekkefølge, fargekodet etter kurvene;
       kurvevalg er klikk-for-å-bla-knapper; større fonter; monitor-kolonne til venstre.
 - [x] M11 — Engelsk GUI + hover-forklaringer i statuslinjen nederst; parameter-sjekk
-      (kriterium 9: alle 20 parametere målt til hørbar effekt); bias styrket (±6 V);
+      (kriterium 9: alle parametere målt til hørbar effekt); bias styrket (±6 V);
       mer kontrast i bånd-metning (1+8·vekt).
+- [x] M12 — TONE-filter (low-cut 20 Hz-2 kHz / high-cut 1-20 kHz etter metning),
+      COMP (RMS-kompressor, terskel/ratio, transparent ved default), drift mer
+      reaktiv/ekstrem (0.01-5 Hz, full bias-sving; depth-fiks). 24 parametere totalt
+      (over original maks-20 — etter brukerønske). Nye paneler TONE og COMP i GUI.
 
 ## GUI
 

@@ -44,6 +44,8 @@ target_sources(CathodeDrift PRIVATE
     Source/dsp/TriodeStage.cpp
     Source/dsp/WaveshaperStage.cpp
     Source/dsp/MultibandStage.cpp
+    Source/dsp/ToneStage.cpp
+    Source/dsp/CompStage.cpp
 )
 
 target_include_directories(CathodeDrift PRIVATE Source)
