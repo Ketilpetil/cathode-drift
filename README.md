@@ -1,6 +1,7 @@
 # Cathode Drift
 
-Made for Weserbergland's fourth album, working title **"Tallin"**.
+A plugin made for **Weserbergland's fourth album, working title "Tallin"** —
+vibecoded with **Mistral** (via [Vibe](https://mistral.ai)) by Ketil Vestrum Einarsen.
 
 **Contributors**
 - Ketil Vestrum Einarsen ([@Ketilpetil](https://github.com/Ketilpetil)) — design, DSP, GUI, build & release tooling, **built with [Mistral Vibe](https://mistral.ai)**
