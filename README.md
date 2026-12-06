@@ -15,6 +15,25 @@ perceived loudness**.
 
 Grab the latest release: **https://github.com/Ketilpetil/cathode-drift/releases/latest**
 
+### One-line install
+
+The script downloads the latest release, unpacks it and copies the plugin to the
+correct folder on your system (on macOS it also fixes the Gatekeeper quarantine):
+
+```bash
+# macOS / Linux
+curl -fsSL https://raw.githubusercontent.com/Ketilpetil/cathode-drift/main/scripts/install-from-release.sh | bash
+```
+
+```powershell
+# Windows (PowerShell; run as Administrator for the all-users VST3 folder)
+irm https://raw.githubusercontent.com/Ketilpetil/cathode-drift/main/scripts/install-from-release.ps1 | iex
+```
+
+Then rescan plugins in your DAW. Done.
+
+### Manual install
+
 | File | Contents | Install |
 |---|---|---|
 | `Cathode-Drift-macOS.zip` | VST3 + AU + Standalone app | unzip, run the `xattr -dr com.apple.quarantine ...` line from INSTALL.txt (plugins are not notarized), copy `.vst3` to `~/Library/Audio/Plug-Ins/VST3/` and `.component` to `~/Library/Audio/Plug-Ins/Components/`, rescan in your DAW |
