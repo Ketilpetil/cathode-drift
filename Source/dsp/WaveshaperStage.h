@@ -18,7 +18,8 @@ public:
     void setEnabled (bool on);      // glattes internt per prøve
     void setDrive (float drive01);  // 0..1 -> 0..+24 dB inngangsgain
     void setBoost (float boost01);  // 0..1 -> ekstra 0..+24 dB (ekstrem-modus)
-    void setCurve (int curveIndex); // 0 = tanh, 1 = asym, 2 = hard, 3 = fold
+    void setCurve (int curveIndex); // 0 = tanh, 1 = asym, 2 = hard, 3 = fold, 4 = rect, 5 = diode
+    void setBlend (float b);        // M15: wet/dry-mix, 1 = full wet
 
     void process (juce::dsp::AudioBlock<float>& block); // in-place
 
@@ -44,6 +45,8 @@ private:
 
     float enableTarget = 0.0f;
     float enableMix = 0.0f;
+    float blendTarget = 1.0f;
+    float blend01 = 1.0f;
 
     float smoothCoef  = 0.0f;  // 20 ms for drive
     float mixCoef     = 0.0f;  // 20 ms for bypass-mix

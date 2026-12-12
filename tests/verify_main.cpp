@@ -49,6 +49,9 @@ const std::vector<ParamRange>& paramRanges()
         { CathodeDriftParams::toneLow,      20.0f, 2000.0f, "toneLow" },
         { CathodeDriftParams::toneHigh,   1000.0f, 20000.0f, "toneHigh" },
         { CathodeDriftParams::compThresh,  -60.0f, -6.0f, "compThresh" },
+        { CathodeDriftParams::blendPre,      0.0f,  1.0f,  "blendPre" },
+        { CathodeDriftParams::blendB,        0.0f,  1.0f,  "blendB" },
+        { CathodeDriftParams::blendC,        0.0f,  1.0f,  "blendC" },
         { CathodeDriftParams::compRatio,    1.0f, 20.0f, "compRatio" },
         { CathodeDriftParams::autoComp,     0.0f,  1.0f,  "autoComp" },
         { CathodeDriftParams::makeupManual, -24.0f, 24.0f, "makeupManual" },
@@ -209,6 +212,9 @@ int main()
         setParam (*p, CathodeDriftParams::bias, 0.0f);
         setParam (*p, CathodeDriftParams::autoComp, 1.0f);
         setParam (*p, CathodeDriftParams::makeupManual, 0.0f);
+        setParam (*p, CathodeDriftParams::blendPre, 1.0f);
+        setParam (*p, CathodeDriftParams::blendB, 1.0f);
+        setParam (*p, CathodeDriftParams::blendC, 1.0f);
         setParam (*p, CathodeDriftParams::outTrim, 0.0f);
         setParam (*p, CathodeDriftParams::ceiling, -0.3f);
         setParam (*p, CathodeDriftParams::toneLow, 20.0f);
@@ -594,7 +600,7 @@ int main()
             if (std::getenv ("VERIFY_DEBUG"))
                 std::printf ("  param %-16s diff=%.1f dBFS (rel %.1f dB) %s\n", prm.name, diffDb, relDb, hasEffect ? "OK" : "SVAK");
         }
-        report (allOk, 9, "alle 24 parametere tydelig reaktive (min->maks endring > -45 dB relativt signal): " + detail);
+        report (allOk, 9, "alle 27 parametere tydelig reaktive (min->maks endring > -45 dB relativt signal): " + detail);
     }
 
     // ------------------------------------------------------------------
@@ -620,7 +626,7 @@ int main()
                 }
             }
         }
-        report (worst <= 1.5, 10, "volum følger inngang over alle 9 preseter x 3 nivåer: maks avvik " +
+        report (worst <= 1.5, 10, "volum følger inngang over alle 12 preseter x 3 nivåer: maks avvik " +
                 std::to_string (worst) + " dB (" + worstInfo + ", grense ±1.5 dB)");
     }
 
@@ -690,7 +696,7 @@ int main()
             worstPeakMargin = std::max (worstPeakMargin, 20.0 * std::log10 (peak / std::pow (10.0, (ceilingDb + 0.05) / 20.0) + 1.0e-30));
         }
         const bool ok = ! anyNaN && worstPeakMargin <= 0.0 && worstDev <= 2.0;
-        report (ok, 11, std::to_string (combos) + " tilfeldige kombinasjoner av alle 24 parametere: maks RMS-avvik " +
+        report (ok, 11, std::to_string (combos) + " tilfeldige kombinasjoner av alle 27 parametere: maks RMS-avvik " +
                 std::to_string (worstDev) + " dB (≤2), maks peak over ceiling " + std::to_string (worstPeakMargin) +
                 " dB (≤0), NaN: " + (anyNaN ? "JA" : "nei"));
     }

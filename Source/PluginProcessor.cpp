@@ -20,7 +20,7 @@ bool CathodeDriftAudioProcessor::producesMidi() const { return false; }
 bool CathodeDriftAudioProcessor::isMidiEffect() const { return false; }
 double CathodeDriftAudioProcessor::getTailLengthSeconds() const { return 0.0; }
 
-int CathodeDriftAudioProcessor::getNumPrograms()    { return 9; }
+int CathodeDriftAudioProcessor::getNumPrograms()    { return 12; }
 int CathodeDriftAudioProcessor::getCurrentProgram() { return currentProgram; }
 
 void CathodeDriftAudioProcessor::setCurrentProgram (int index)
@@ -45,6 +45,9 @@ const juce::String CathodeDriftAudioProcessor::getProgramName (int index)
         case 6: return "Meltdown";
         case 7: return "Foldback";
         case 8: return "Iron Wall";
+        case 9: return "Rectifier Riot";
+        case 10: return "Diode Bloom";
+        case 11: return "Transient Wreck";
         default: return {};
     }
 }
@@ -68,6 +71,7 @@ void CathodeDriftAudioProcessor::applyPreset (int index)
     setP (apvts, multiband, 0.0f);
     setP (apvts, bandLow, 0.0f);    setP (apvts, bandMid, 0.0f);    setP (apvts, bandHigh, 0.0f);
     setP (apvts, autoComp, 1.0f);   setP (apvts, makeupManual, 0.0f);
+    setP (apvts, blendPre, 1.0f); setP (apvts, blendB, 1.0f); setP (apvts, blendC, 1.0f);
     setP (apvts, outTrim, 0.0f);    setP (apvts, ceiling, -0.3f);
 
     switch (index)
@@ -134,6 +138,33 @@ void CathodeDriftAudioProcessor::applyPreset (int index)
             setP (apvts, trinnB, 1.0f); setP (apvts, trinnBDrive, 0.8f); setP (apvts, trinnBCurve, 2.0f);
             setP (apvts, multiband, 1.0f);
             setP (apvts, bandLow, 0.2f); setP (apvts, bandMid, 0.6f); setP (apvts, bandHigh, 1.0f);
+            setP (apvts, autoComp, 1.0f);
+            break;
+        case 9: // Rectifier Riot: likeretter-kurve i B, delvis blend for å beholde transienter (M15)
+            setP (apvts, drive, 0.85f);
+            setP (apvts, bias, 0.4f);
+            setP (apvts, blendPre, 0.6f);
+            setP (apvts, trinnB, 1.0f); setP (apvts, trinnBDrive, 0.9f); setP (apvts, trinnBCurve, 4.0f); // rect
+            setP (apvts, blendB, 0.7f);
+            setP (apvts, driftDepth, 0.3f); setP (apvts, driftRate, 0.1f);
+            setP (apvts, autoComp, 1.0f);
+            break;
+        case 10: // Diode Bloom: diode-klipp i C, toppbåndsmetning, mørk tone (M15)
+            setP (apvts, drive, 0.6f);
+            setP (apvts, trinnC, 1.0f); setP (apvts, trinnCDrive, 0.85f); setP (apvts, trinnCCurve, 5.0f); // diode
+            setP (apvts, blendC, 0.5f);
+            setP (apvts, multiband, 1.0f);
+            setP (apvts, bandLow, 0.1f); setP (apvts, bandMid, 0.5f); setP (apvts, bandHigh, 0.9f);
+            setP (apvts, toneHigh, 8000.0f);
+            setP (apvts, autoComp, 1.0f);
+            break;
+        case 11: // Transient Wreck: maks boost + fold i B, lav blend = knallharde transienter (M15)
+            setP (apvts, drive, 1.0f);
+            setP (apvts, driveBoost, 1.0f);
+            setP (apvts, blendPre, 0.35f);
+            setP (apvts, trinnB, 1.0f); setP (apvts, trinnBDrive, 1.0f); setP (apvts, trinnBCurve, 3.0f); // fold
+            setP (apvts, blendB, 0.4f);
+            setP (apvts, driftDepth, 0.8f); setP (apvts, driftRate, 2.0f);
             setP (apvts, autoComp, 1.0f);
             break;
         default:
@@ -301,12 +332,15 @@ void CathodeDriftAudioProcessor::processBlockFloat (juce::AudioBuffer<float>& bu
     const float biasEff = juce::jlimit (-1.0f, 1.0f, biasRaw + driftA.next()); // next() inkluderer allerede depth
 
     // --- 2) oversampling: kjør både 8x og 16x, kryssfade ved bytte ---
+    const float blendPre = paramF (CathodeDriftParams::blendPre); // M15
     preamp8.setDrive (driveRaw);
     preamp8.setBoost (boostRaw);
     preamp8.setBias (biasEff);
+    preamp8.setBlend (blendPre);
     preamp16.setDrive (driveRaw);
     preamp16.setBoost (boostRaw);
     preamp16.setBias (biasEff);
+    preamp16.setBlend (blendPre);
 
     // --- 4) waveshaper B og C (M4), hver med av/på, drive, kurve ---
     const bool  bOn = paramB (CathodeDriftParams::trinnB);
@@ -316,10 +350,12 @@ void CathodeDriftAudioProcessor::processBlockFloat (juce::AudioBuffer<float>& bu
     const float cDrv = juce::jlimit (0.0f, 1.0f, paramF (CathodeDriftParams::trinnCDrive) + driftC.next() * 0.5f);
     const int   cCrv = int (paramF (CathodeDriftParams::trinnCCurve));
 
-    shaperB8.setEnabled (bOn);  shaperB8.setDrive (bDrv);  shaperB8.setBoost (boostRaw); shaperB8.setCurve (bCrv);
-    shaperC8.setEnabled (cOn);  shaperC8.setDrive (cDrv);  shaperC8.setBoost (boostRaw); shaperC8.setCurve (cCrv);
-    shaperB16.setEnabled (bOn); shaperB16.setDrive (bDrv); shaperB16.setBoost (boostRaw); shaperB16.setCurve (bCrv);
-    shaperC16.setEnabled (cOn); shaperC16.setDrive (cDrv); shaperC16.setBoost (boostRaw); shaperC16.setCurve (cCrv);
+    const float blendB = paramF (CathodeDriftParams::blendB); // M15
+    const float blendC = paramF (CathodeDriftParams::blendC); // M15
+    shaperB8.setEnabled (bOn);  shaperB8.setDrive (bDrv);  shaperB8.setBoost (boostRaw); shaperB8.setCurve (bCrv);  shaperB8.setBlend (blendB);
+    shaperC8.setEnabled (cOn);  shaperC8.setDrive (cDrv);  shaperC8.setBoost (boostRaw); shaperC8.setCurve (cCrv);  shaperC8.setBlend (blendC);
+    shaperB16.setEnabled (bOn); shaperB16.setDrive (bDrv); shaperB16.setBoost (boostRaw); shaperB16.setCurve (bCrv); shaperB16.setBlend (blendB);
+    shaperC16.setEnabled (cOn); shaperC16.setDrive (cDrv); shaperC16.setBoost (boostRaw); shaperC16.setCurve (cCrv); shaperC16.setBlend (blendC);
 
     // --- 6) multibånd ---
     toneStage.setLowCutHz (paramF (CathodeDriftParams::toneLow));

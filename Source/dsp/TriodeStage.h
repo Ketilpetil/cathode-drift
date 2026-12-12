@@ -29,6 +29,7 @@ public:
     void setDrive (float drive01);
     void setBoost (float boost01);
     void setBias (float bias01);
+    void setBlend (float b);      // M15: wet/dry-mix, 1 = full wet
 
     // In-place behandling av et (oversamplet) blokk. Trinnet måler selv kort
     // RMS inn/ut, estimerer makeup-gain (one-pole glattet, clamp ±24 dB) og
@@ -80,6 +81,8 @@ private:
     double sampleRate = 44100.0;
     int maxBlockSize = 512;
 
+    float blendTarget = 1.0f;
+    float blend01 = 1.0f;
     float driveTarget01 = 0.0f;
     float boostTarget01 = 0.0f;
     float biasTarget01  = 0.0f;

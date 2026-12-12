@@ -14,22 +14,25 @@ void WaveshaperStage::reset()
     drive01 = 0.0f;
     boost01 = 0.0f;
     enableMix = 0.0f;
+    blend01 = 1.0f;
     rmsIn = rmsOut = 0.0f;
     makeupDb = 0.0f;
     saturation = 0.0f;
+    warmupLeft = int (0.150 * sampleRate); // 150 ms: hold makeup på 0 dB ved cold start
 }
 
 void WaveshaperStage::setEnabled (bool on) { enableTarget = on ? 1.0f : 0.0f; }
 void WaveshaperStage::setDrive (float d)   { driveTarget01 = juce::jlimit (0.0f, 1.0f, d); }
 void WaveshaperStage::setBoost (float b)   { boostTarget01 = juce::jlimit (0.0f, 1.0f, b); }
-void WaveshaperStage::setCurve (int c)     { curve = juce::jlimit (0, 3, c); }
+void WaveshaperStage::setCurve (int c)     { curve = juce::jlimit (0, 5, c); }
+void WaveshaperStage::setBlend (float b)   { blendTarget = juce::jlimit (0.0f, 1.0f, b); }
 
 float WaveshaperStage::plotShape (float x, float drive01, float boost01, int curve)
 {
     const float gain = static_cast<float> (std::pow (10.0, double (maxDriveDb * juce::jlimit (0.0f, 1.0f, drive01) + maxBoostDb * juce::jlimit (0.0f, 1.0f, boost01)) / 20.0));
     const float g = gain * x;
 
-    switch (juce::jlimit (0, 3, curve))
+    switch (juce::jlimit (0, 5, curve))
     {
         case 0:  return std::tanh (g);
         case 1:  // asymmetrisk: ulik kne for positiv/negativ halvperiode (kontinuerlig i 0)
@@ -38,6 +41,15 @@ float WaveshaperStage::plotShape (float x, float drive01, float boost01, int cur
             return juce::jlimit (-1.0f, 1.0f, g);
         case 3:  // foldback: bretter kurven tilbake, begrenset til ±1 (ekstremt)
             return float ((2.0 / M_PI) * std::asin (std::sin (double (g))));
+        case 4:  // rect: likeretter-aktig — positiv halvperiode går nesten fri, negativ dempes hardt (M15)
+            return g >= 0.0f ? std::tanh (1.4f * g) : 0.3f * std::tanh (3.0f * g);
+        case 5:  // diode: myk kne over terskel, klassisk diode-klipp (M15)
+        {
+            const float a = std::abs (g);
+            if (a <= 0.6f) return g;
+            const float y = 0.6f + 0.4f * std::tanh ((a - 0.6f) / 0.4f);
+            return g < 0.0f ? -y : y;
+        }
         default: return std::tanh (g);
     }
 }
@@ -71,13 +83,14 @@ void WaveshaperStage::process (juce::dsp::AudioBlock<float>& block)
             drive01 += (driveTarget01 - drive01) * smoothCoef;
             boost01 += (boostTarget01 - boost01) * smoothCoef;
             enableMix += (enableTarget - enableMix) * mixCoef;
+            blend01  += (blendTarget - blend01) * mixCoef;   // M15: wet/dry per prøve
 
             const float wet = shape (dry);
-            const float y = dry + enableMix * (wet - dry);
+            const float y = dry + enableMix * blend01 * (wet - dry); // blend etter bypass-mix
             data[i] = y;
 
             sumIn  += double (dry) * double (dry);
-            sumOut += double (wet) * double (wet); // mål før bypass/makeup
+            sumOut += double (y) * double (y); // mål faktisk ut (etter blend) før makeup
             if (std::abs (wet) > 0.95f)
                 ++clipped;
         }
@@ -86,10 +99,16 @@ void WaveshaperStage::process (juce::dsp::AudioBlock<float>& block)
     const float blockRmsIn  = float (std::sqrt (sumIn  / double (numSamples * chs)));
     const float blockRmsOut = float (std::sqrt (sumOut / double (numSamples * chs)));
 
-    const float mk = TriodeStage::estimateMakeup (rmsIn, rmsOut);
+    float mk = TriodeStage::estimateMakeup (rmsIn, rmsOut);
     float makeupTargetDb = juce::jlimit (-24.0f, 24.0f, juce::Decibels::gainToDecibels (mk));
-
-    if (rmsOut < 1.0e-7f && blockRmsIn > 1.0e-7f)
+    if (warmupLeft > 0)
+    {
+        warmupLeft -= numSamples;
+        makeupTargetDb = 0.0f;   // oppvarming: unity gain, ingen smell
+        makeupDb = 0.0f;
+        mk = 1.0f;
+    }
+    else if (rmsOut < 1.0e-7f && blockRmsIn > 1.0e-7f)
     {
         // cold-start: snap estimatorene og makeup (unngår oppstarts-smell)
         rmsIn  = blockRmsIn;

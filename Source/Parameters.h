@@ -30,9 +30,12 @@ namespace CathodeDriftParams
     inline constexpr const char* toneHigh      = "toneHigh";  // low-pass kne, Hz
     inline constexpr const char* compThresh    = "compThresh"; // kompressor terskel dBFS
     inline constexpr const char* compRatio     = "compRatio";  // kompressor ratio
+    inline constexpr const char* blendPre      = "blendPre";   // M15: wet/dry-mix preamp (1 = full wet)
+    inline constexpr const char* blendB        = "blendB";     // M15: wet/dry-mix trinn B
+    inline constexpr const char* blendC        = "blendC";     // M15: wet/dry-mix trinn C
 
-    // 0=tanh, 1=asym (som før), 2=hard-klipp, 3=foldback (ekstremt)
-    inline juce::StringArray curveNames() { return { "tanh", "asym", "hard", "fold" }; }
+    // 0=tanh, 1=asym, 2=hard-klipp, 3=foldback, 4=rectifier, 5=diode (M15: flere kurver)
+    inline juce::StringArray curveNames() { return { "tanh", "asym", "hard", "fold", "rect", "diode" }; }
 
     inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     {
@@ -99,6 +102,14 @@ namespace CathodeDriftParams
         layout.add (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { compRatio, 1 }, "Comp Ratio",
             juce::NormalisableRange<float> (1.0f, 20.0f, 0.01f), 1.0f));
+
+        // M15: blend (wet/dry) per metningstrinn — 1.0 = full effekt, 0.0 = tørt signal
+        for (auto [id, name] : std::initializer_list<std::pair<const char*, const char*>> {
+                { blendPre, "Preamp Blend" }, { blendB, "Stage B Blend" }, { blendC, "Stage C Blend" } })
+            layout.add (std::make_unique<juce::AudioParameterFloat> (
+                juce::ParameterID { id, 1 }, name,
+                juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 1.0f,
+                juce::AudioParameterFloatAttributes().withLabel ("mix")));
 
         layout.add (std::make_unique<juce::AudioParameterBool> (
             juce::ParameterID { multiband, 1 }, "Multiband", false));

@@ -515,20 +515,26 @@ CathodeDriftEditor::CathodeDriftEditor (CathodeDriftAudioProcessor& p)
               "Preamp drive 0..1 (= 0..+36 dB). Pure tone shaping - output level is auto-compensated.");
     addKnob   (*pPre,   CathodeDriftParams::driveBoost, "Boost",
               "EXTREME: +0..+24 dB extra drive on all stages (up to +60 dB total). Level stays matched.");
+    addKnob   (*pPre,   CathodeDriftParams::blendPre, "Blend",
+              "Preamp wet/dry mix: 1 = full tube saturation, 0 = dry. Lower values keep pick attack/transients through heavy drive.");
     addKnob   (*pPre,   CathodeDriftParams::bias, "Bias",
               "Grid bias -1..+1 (over-physical negative values allowed). Shifts the operating point and asymmetry.");
     addToggle (*pB,     CathodeDriftParams::trinnB, "ON",
               "Enable waveshaper stage B.");
     addKnob   (*pB,     CathodeDriftParams::trinnBDrive, "Drive",
               "Stage B drive 0..1 (= 0..+24 dB).");
+    addKnob   (*pB,     CathodeDriftParams::blendB, "Blend",
+              "Stage B wet/dry mix: 1 = full waveshaper, lower keeps transients.");
     addCycle  (*pB,     CathodeDriftParams::trinnBCurve, "Curve",
-              "Stage B curve - click to cycle: tanh / asym / hard / fold.");
+              "Stage B curve - click to cycle: tanh / asym / hard / fold / rect / diode.");
     addToggle (*pC,     CathodeDriftParams::trinnC, "ON",
               "Enable waveshaper stage C.");
     addKnob   (*pC,     CathodeDriftParams::trinnCDrive, "Drive",
               "Stage C drive 0..1 (= 0..+24 dB).");
+    addKnob   (*pC,     CathodeDriftParams::blendC, "Blend",
+              "Stage C wet/dry mix: 1 = full waveshaper, lower keeps transients.");
     addCycle  (*pC,     CathodeDriftParams::trinnCCurve, "Curve",
-              "Stage C curve - click to cycle: tanh / asym / hard / fold.");
+              "Stage C curve - click to cycle: tanh / asym / hard / fold / rect / diode.");
     addKnob   (*pDrift, CathodeDriftParams::driftDepth, "Depth",
               "Thermal drift depth 0-100%: each active stage's bias/drive slowly wobbles (tube 'warming up'). Full depth = full bias swing.");
     addKnob   (*pDrift, CathodeDriftParams::driftRate, "Rate",

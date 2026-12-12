@@ -19,6 +19,7 @@ void TriodeStage::reset()
     for (auto& ch : channels)
         ch = ChannelState();
 
+    blend01 = 1.0f;
     rmsIn = rmsOut = 0.0f;
     makeupDb = 0.0f;
     saturation = 0.0f;
@@ -28,6 +29,7 @@ void TriodeStage::reset()
 void TriodeStage::setDrive (float drive01) { driveTarget01 = juce::jlimit (0.0f, 1.0f, drive01); }
 void TriodeStage::setBoost (float boost01) { boostTarget01 = juce::jlimit (0.0f, 1.0f, boost01); }
 void TriodeStage::setBias  (float bias01)  { biasTarget01  = juce::jlimit (-1.0f, 1.0f, bias01); }
+void TriodeStage::setBlend (float b)       { blendTarget = juce::jlimit (0.0f, 1.0f, b); }
 
 float TriodeStage::estimateMakeup (float inRms, float outRms)
 {
@@ -138,7 +140,9 @@ void TriodeStage::process (juce::dsp::AudioBlock<float>& block)
         for (int i = 0; i < numSamples; ++i)
         {
             const float in = data[i];
-            const float y  = processSample (in, ch);
+            blend01 += (blendTarget - blend01) * smoothCoef; // M15: wet/dry per prøve
+            const float wet = processSample (in, ch);
+            const float y = in + blend01 * (wet - in);        // mål etter blend
             data[i] = y;
             sumIn  += double (in) * double (in);
             sumOut += double (y) * double (y);

@@ -122,7 +122,7 @@ C++17. Formats: VST3 + AU (macOS only) + Standalone.
 1. Input trim (−24..+24 dB, ref −18 dBFS) + RMS meter
 2. Oversampling 8x (16x when drive + boost > 0.8), halfband polyphase, crossfaded dual path
 3. Triode preamp (WDF-inspired, Child-Langmuir plate current, grid conduction, DC block)
-4. Waveshaper stages B and C (on/off, own drive, tanh / asym / hard / fold)
+4. Waveshaper stages B and C (on/off, own drive, own wet/dry blend, curves: tanh / asym / hard / fold / rect / diode)
 5. Thermal drift (0.01–5 Hz, different seed per stage, depth 0–100 %)
 6. Multiband saturation (LR4 @ 200 Hz / 2 kHz, per-band weight)
 6b. TONE: high-pass / low-pass after saturation (transparent by default)
@@ -133,12 +133,13 @@ C++17. Formats: VST3 + AU (macOS only) + Standalone.
 Per-stage makeup gain matches each stage's short-term RMS output to its input
 (clamped ±24 dB), so every drive knob is a pure tone control.
 
-## Parameters (24)
+## Parameters (27)
 
 `inputTrim`, `drive`, `driveBoost`, `bias`, `trinnB`, `trinnBDrive`, `trinnBCurve`,
 `trinnC`, `trinnCDrive`, `trinnCCurve`, `driftDepth`, `driftRate`,
 `multiband`, `bandLow`, `bandMid`, `bandHigh`, `autoComp`, `makeupManual`,
-`outTrim`, `ceiling`, `toneLow`, `toneHigh`, `compThresh`, `compRatio`.
+`outTrim`, `ceiling`, `toneLow`, `toneHigh`, `compThresh`, `compRatio`,
+`blendPre`, `blendB`, `blendC` (wet/dry mix per stage).
 
 ## Verification
 
@@ -166,7 +167,7 @@ cathode-drift/
 │   ├── PluginEditor.h/.cpp   # custom pedalboard-style editor with live visualizations
 │   └── dsp/
 │       ├── TriodeStage.*     # WDF-inspired triode preamp (Child-Langmuir + Newton)
-│       ├── WaveshaperStage.* # stages B/C: tanh / asym / hard / fold, own drive, per-stage makeup
+│       ├── WaveshaperStage.* # stages B/C: tanh / asym / hard / fold / rect / diode, own drive+blend, per-stage makeup
 │       ├── DriftModulator.h  # thermal drift: slow LFO per stage, different seed
 │       ├── MultibandStage.*  # 3 bands, LR4 crossovers at 200 Hz / 2 kHz
 │       ├── ToneStage.*       # post-saturation high-pass / low-pass
@@ -182,10 +183,11 @@ cathode-drift/
 └── README.md
 ```
 
-## Presets (9)
+## Presets (12)
 
 `Clean Glass`, `Warm Edge`, `Cascade Bloom`, `Overphysical`, `Living Amp`,
-`Spectral Iron`, `Meltdown`, `Foldback`, `Iron Wall`
+`Spectral Iron`, `Meltdown`, `Foldback`, `Iron Wall`, `Rectifier Riot`,
+`Diode Bloom`, `Transient Wreck`
 — see `CathodeDriftAudioProcessor::applyPreset()`.
 
 ## GUI
@@ -213,4 +215,6 @@ for a short explanation in the status bar at the bottom.
 - [x] M10 — pedalboard GUI following the signal chain
 - [x] M11 — English GUI + hover tooltips; parameter effectiveness measured
 - [x] M12 — TONE filter + COMP compressor + more extreme drift; 24 parameters
-- [x] M13 — full parameter test matrix (criteria 9–12): all 12 criteria PASS
+- [x] M13 — full parameter test matrix (criteria 9–12)
+- [x] M14 — cold-start transient fixed (warmup window, DC-block priming, 100 ms fade-in; new criterion 13)
+- [x] M15 — wet/dry blend per stage (preamp/B/C) + new curves rect & diode + 3 new presets (12 total, 27 params)
