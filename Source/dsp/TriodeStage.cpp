@@ -22,6 +22,7 @@ void TriodeStage::reset()
     rmsIn = rmsOut = 0.0f;
     makeupDb = 0.0f;
     saturation = 0.0f;
+    warmupLeft = int (0.150 * sampleRate); // 150 ms: ikke jag makeup mot +24 dB ved cold start
 }
 
 void TriodeStage::setDrive (float drive01) { driveTarget01 = juce::jlimit (0.0f, 1.0f, drive01); }
@@ -96,6 +97,15 @@ float TriodeStage::processSample (float input, int channel)
     const float vout = Vp - Rp * ip; // platespenning
 
     // Likestrømsblokk (koblingskondensator, one-pole highpass)
+    // Cold start: hpX/hpY starter i 0, så første samples ville sluppet gjennom
+    // hele plate-likestrømmen til HP-en konvergerer (7 Hz) = hørbar smell.
+    // Prime därför hpX med første vout slik at kun vekselstrømmen går videre.
+    if (! s.hpPrimed)
+    {
+        s.hpX = vout;
+        s.hpY = 0.0f;
+        s.hpPrimed = true;
+    }
     const float diff = vout - s.hpX;
     const float y = hpA * (s.hpY + diff);
     s.hpX = vout;
@@ -147,11 +157,29 @@ void TriodeStage::process (juce::dsp::AudioBlock<float>& block)
 
     // Makeup estimeres fra forrige glattede verdier (ikke in-block feedback),
     // deretter glattes RMS videre og makeup target settes for dette blokket.
-    const float mk = estimateMakeup (rmsIn, rmsOut);
-    const float makeupTargetDb = juce::jlimit (-24.0f, 24.0f, juce::Decibels::gainToDecibels (mk));
-
-    rmsIn  += (blockRmsIn  - rmsIn)  * rmsCoef;
-    rmsOut += (blockRmsOut - rmsOut) * rmsCoef;
+    float mk = estimateMakeup (rmsIn, rmsOut);
+    float makeupTargetDb = juce::jlimit (-24.0f, 24.0f, juce::Decibels::gainToDecibels (mk));
+    if (warmupLeft > 0)
+    {
+        warmupLeft -= numSamples;
+        makeupTargetDb = 0.0f;          // oppvarming: unity gain, ingen smell
+        makeupDb = 0.0f;
+        mk = 1.0f;
+    }
+    else if (rmsOut < 1.0e-7f && blockRmsIn > 1.0e-7f)
+    {
+        // cold-start: snap estimatorene og makeup — ellers jager makeup mot
+        // +24 dB i første sekund etter stillhet (hørbar oppstarts-smell)
+        rmsIn  = blockRmsIn;
+        rmsOut = blockRmsOut;
+        makeupDb = makeupTargetDb = juce::jlimit (-24.0f, 24.0f,
+            juce::Decibels::gainToDecibels (estimateMakeup (blockRmsIn, blockRmsOut)));
+    }
+    else
+    {
+        rmsIn  += (blockRmsIn  - rmsIn)  * rmsCoef;
+        rmsOut += (blockRmsOut - rmsOut) * rmsCoef;
+    }
 
     const float clipFrac = float (clipped) / float (numSamples * chs);
     saturation += (clipFrac - saturation) * satCoef;

@@ -141,6 +141,27 @@ void CathodeDriftAudioProcessor::applyPreset (int index)
     }
 }
 
+void CathodeDriftAudioProcessor::reset()
+{
+    // Nullstill ALL DSP-tilstand (cold start) og armer 50 ms output fade-in,
+    // slik at første lydblokk ikke får transient fra filtre/estimatorer.
+    preamp8.reset();  preamp16.reset();
+    shaperB8.reset(); shaperC8.reset(); shaperB16.reset(); shaperC16.reset();
+    multibandStage.reset();
+    toneStage.reset();
+    compStage.reset();
+    os8.reset(); os16.reset();
+    for (auto& d : delay8) std::fill (d.begin(), d.end(), 0.0f);
+    delay8Pos = 0;
+    xf16 = 0.0f;
+    highTarget = false;
+    inPowSm = outPowSm = ceilingHitSm = compTargetSm = outPowSmFinal = 0.0f;
+    startupRampTotal = juce::jmax (1, int (0.100 * sampleRate));
+    startupRampLeft  = startupRampTotal;
+    warmupLeft = juce::jmax (1, int (0.150 * sampleRate)); // 150 ms: autoComp holdes på 0 dB ved cold start
+    scopeFifo.reset();
+}
+
 void CathodeDriftAudioProcessor::prepareToPlay (double newSampleRate, int samplesPerBlock)
 {
     sampleRate = newSampleRate;
@@ -176,6 +197,9 @@ void CathodeDriftAudioProcessor::prepareToPlay (double newSampleRate, int sample
     delay8Pos = 0;
 
     inPowSm = outPowSm = ceilingHitSm = compTargetSm = outPowSmFinal = 0.0f;
+    startupRampTotal = juce::jmax (1, int (0.100 * sampleRate)); // 100 ms fade-in
+    startupRampLeft  = startupRampTotal;
+    warmupLeft = juce::jmax (1, int (0.150 * sampleRate)); // 150 ms: autoComp holdes på 0 dB ved cold start
     scopeFifo.reset();
     xf16 = 0.0f;
     highTarget = false;
@@ -211,6 +235,12 @@ void CathodeDriftAudioProcessor::processBlockFloat (juce::AudioBuffer<float>& bu
         return;
 
     const int numChannels = 2; // internt alltid stereo (mono dupliseres)
+    if (startupRampLeft < 0) // første blokk etter konstruksjon/reset: 50 ms fade-in
+    {
+        startupRampTotal = juce::jmax (1, int (0.100 * sampleRate));
+        startupRampLeft  = startupRampTotal;
+    warmupLeft = juce::jmax (1, int (0.150 * sampleRate)); // 150 ms: autoComp holdes på 0 dB ved cold start
+    }
 
     // --- les parametere, sett glattede mål ---
     const float inputTrimRaw = paramF (CathodeDriftParams::inputTrim);
@@ -254,7 +284,12 @@ void CathodeDriftAudioProcessor::processBlockFloat (juce::AudioBuffer<float>& bu
     const float blockDur  = float (numSamples) / float (sampleRate);
     const float inPowCoef = 1.0f - std::exp (-blockDur / 0.030f);
     const float blockInPow = float (sumIn / double (numSamples * numChannels));
-    inPowSm += (blockInPow - inPowSm) * inPowCoef; // glatting i effekt-domene (kvadrat)
+    // cold-start: ved første lydblokk etter stillhet — snap estimatorene (unngår
+    // at auto-comp jager mot +24 dB før RMS konvergerer = hørbar oppstarts-smell)
+    if (inPowSm < 1.0e-7f && blockInPow > 1.0e-7f)
+        inPowSm = blockInPow;
+    else
+        inPowSm += (blockInPow - inPowSm) * inPowCoef; // glatting i effekt-domene (kvadrat)
     inputRmsDb.store (juce::jmax (-120.0f, float (10.0 * std::log10 (double (juce::jmax (inPowSm, 1.0e-12f))))));
 
     // --- 5) termisk drift: bias-modulering per aktivt trinn (RMS måles før dette punktet) ---
@@ -333,10 +368,14 @@ void CathodeDriftAudioProcessor::processBlockFloat (juce::AudioBuffer<float>& bu
 
     // --- 7) auto gain-comp mål: match utgang mot inngang målt FØR comp
     // (feedforward — ellers konvergerer sløyfen til midtpunktet) ---
-    const float compTargetDb = autoComp
+    // Cold start: outPowSm oppdateres først etter sample-løkken, så bruk inPowSm
+    // som ut-referanse mens den ennå er 0 — ellers blir comp +24 dB i første blokk.
+    const bool warming = warmupLeft > 0;
+    const float outPowRef = outPowSm < 1.0e-7f ? inPowSm : outPowSm;
+    const float compTargetDb = (autoComp && ! warming)
         ? (inPowSm < 1.0e-6f   // stillhet (< -90 dBFS): fryse comp, ikke pumpe støy
             ? 0.0f
-            : juce::jlimit (-24.0f, 24.0f, float (10.0 * std::log10 (double (juce::jmax (inPowSm, 1.0e-12f) / juce::jmax (outPowSm, 1.0e-12f))))))
+            : juce::jlimit (-24.0f, 24.0f, float (10.0 * std::log10 (double (juce::jmax (inPowSm, 1.0e-12f) / juce::jmax (outPowRef, 1.0e-12f))))))
         : makeupMan;
     compDb.setTarget (compTargetDb);
 
@@ -391,7 +430,15 @@ void CathodeDriftAudioProcessor::processBlockFloat (juce::AudioBuffer<float>& bu
             // 8b) manuell out trim (skriv tilbake til faktiske utgangskanaler)
             if (ch < outChannels)
             {
-                const float finalSample = x * outGain;
+                // startup fade-in: maskerer cold-start-transienter (oversampling-filtre,
+                // kryssfiltre, estimatorer) når lyd går inn rett etter lasting
+                float ramp = 1.0f;
+                if (startupRampLeft > 0)
+                {
+                    ramp = 1.0f - float (startupRampLeft) / float (startupRampTotal);
+                    --startupRampLeft;
+                }
+                const float finalSample = x * outGain * ramp;
                 buffer.setSample (ch, i, finalSample);
                 if (ch == 0)
                     sumFinal += double (finalSample) * double (finalSample);
@@ -400,12 +447,17 @@ void CathodeDriftAudioProcessor::processBlockFloat (juce::AudioBuffer<float>& bu
 
         if (delay8Len > 0)
             delay8Pos = (delay8Pos + 1) % (delay8Len + 1);
+        if (warmupLeft > 0)
+            warmupLeft -= numSamples;
     }
 
     // --- metere ---
     const float outPowCoef = 1.0f - std::exp (-blockDur / 0.060f);
     const float blockOutPow = float (sumOut / double (numSamples * numChannels));
-    outPowSm += (blockOutPow - outPowSm) * outPowCoef;
+    if (outPowSm < 1.0e-7f && blockOutPow > 1.0e-7f)
+        outPowSm = blockOutPow;   // cold-start snap (se inPowSm over)
+    else
+        outPowSm += (blockOutPow - outPowSm) * outPowCoef;
 
     compStage.updatePower (float (sumPre / double (numSamples * numChannels)), blockDur);
 

@@ -148,7 +148,7 @@ ninja -C build cathode_verify
 ./build/cathode_verify    # prints PASS/FAIL per acceptance criterion, exit code = number of failures
 ```
 
-All 12 criteria pass, including: output RMS within ±1 dB of input across a full
+All 13 criteria pass, including: output RMS within ±1 dB of input across a full
 drive sweep with auto-comp on; no sample ever above ceiling + 0.05 dB; aliasing
 components ≥ 60 dB below the fundamental at full drive; noise floor below
 −90 dBFS; no clicks on parameter changes; all 24 parameters measurably reactive;

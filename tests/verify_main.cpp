@@ -742,6 +742,59 @@ int main()
                 " dB relativt til -60 dBFS (≤ 0)");
     }
 
+    // ------------------------------------------------------------------
+    // Kriterium 13: oppstartstransient — når lyd går inn fra stillhet skal
+    // det ikke komme noe smell/høyt volum i første sekundet.
+    {
+        struct Cfg { const char* name; float drive, b, bd, c, cd, ac; };
+        const Cfg cfgs[] = {
+            { "preamp only",        0.7f, 0, 0,   0, 0,   1 },
+            { "preamp+B",           0.7f, 1, 0.6f, 0, 0,   1 },
+            { "preamp+B+C",         0.7f, 1, 0.6f, 1, 0.6f, 1 },
+            { "preamp only, ac=0",  0.7f, 0, 0,   0, 0,   0 },
+            { "bypass all (drive0)", 0.0f, 0, 0, 0, 0, 1 },
+        };
+        for (const auto& cf : cfgs)
+        {
+        p->reset();   // ekte cold start: nullstiller alle DSP-tilstander
+        resetParams();
+        setParam (*p, CathodeDriftParams::drive, cf.drive);
+        setParam (*p, CathodeDriftParams::trinnB, cf.b);
+        setParam (*p, CathodeDriftParams::trinnBDrive, cf.bd);
+        setParam (*p, CathodeDriftParams::trinnC, cf.c);
+        setParam (*p, CathodeDriftParams::trinnCDrive, cf.cd);
+        setParam (*p, CathodeDriftParams::autoComp, cf.ac);
+        auto r = render (*p, 1000.0, -18.0, 2.0);   // signal starter på fullt nivå ved t=0
+        double peakStart = 0.0, peakSteady = 0.0, sumSteady = 0.0;
+        for (size_t i = 0; i < r.left.size(); ++i)
+        {
+            const double a = std::abs (double (r.left[i]));
+            if (i < size_t (0.5 * sr))  peakStart  = std::max (peakStart, a);
+            if (i >= size_t (1.5 * sr)) { peakSteady = std::max (peakSteady, a); sumSteady += a * a; }
+        }
+        const double steadyRmsDb = 10.0 * std::log10 (sumSteady / double (r.left.size() - size_t (1.5 * sr)) + 1.0e-30);
+        const double startOverDb = 20.0 * std::log10 (peakStart / std::max (peakSteady, 1.0e-12) + 1.0e-30);
+        if (std::getenv ("VERIFY_DEBUG"))
+        {
+            std::cout << "  k13 [" << cf.name << "]: peakStart=" << peakStart << " peakSteady=" << peakSteady
+                      << " steadyRmsDb=" << steadyRmsDb << " startOverDb=" << startOverDb;
+            size_t pkIdx = 0;
+            for (size_t i = 0; i < size_t (0.5 * sr); ++i)
+                if (std::abs (double (r.left[i])) == peakStart) pkIdx = i;
+            std::cout << " pkIdx=" << pkIdx << std::endl;
+        }
+        // start-vinduet skal ikke ligge mer enn 6 dB over steady-state peak, og aldri over ceiling+0.05
+        float ceilingDb = -0.3f;
+        if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (static_cast<CathodeDriftAudioProcessor&> (*p).apvts.getParameter (CathodeDriftParams::ceiling)))
+            ceilingDb = rp->convertFrom0to1 (rp->getValue());
+        const float ceilingLin = juce::Decibels::decibelsToGain (ceilingDb + 0.05f);
+        const bool ok = startOverDb <= 6.0 && peakStart <= double (ceilingLin);
+        report (ok, 13, std::string ("oppstartstransient [") + cf.name + "]: første 0.5 s ligger " + std::to_string (startOverDb) +
+                " dB over steady-state peak (≤ 6 dB), peak " + std::to_string (20.0 * std::log10 (peakStart + 1.0e-30)) +
+                " dBFS (≤ ceiling+0.05)");
+        }
+    }
+
     std::printf ("\n%s (%d feil)\n", failures == 0 ? "ALLE KRITERIER BESTÅTT" : "FEIL OPPDAGET", failures);
     return failures;
 }

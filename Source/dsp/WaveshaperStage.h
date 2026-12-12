@@ -51,5 +51,6 @@ private:
 
     float rmsIn = 0.0f, rmsOut = 0.0f;
     float makeupDb = 0.0f;
+    int   warmupLeft = 0;        // etter reset: hold makeup på 0 dB (cold start)
     float saturation = 0.0f;
 };

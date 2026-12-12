@@ -24,6 +24,7 @@ public:
     ~CathodeDriftAudioProcessor() override;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void reset() override;
     void releaseResources() override;
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
@@ -94,6 +95,9 @@ private:
     ToneStage toneStage;
     CompStage compStage;
     float xf16 = 0.0f;          // kryssfade 8x -> 16x
+    int startupRampTotal = 1;   // fade-in etter reset (maskerer cold-start)
+    int startupRampLeft  = -1;  // -1 = ikke initialisert ennå (sett ved første blokk)
+    int warmupLeft = 0;         // etter reset: autoComp holdes på 0 dB til RMS-estimatorene er varme
     bool highTarget = false;    // hysterese for 16x
     int latencySamples = 0;
 

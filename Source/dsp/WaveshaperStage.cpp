@@ -87,11 +87,21 @@ void WaveshaperStage::process (juce::dsp::AudioBlock<float>& block)
     const float blockRmsOut = float (std::sqrt (sumOut / double (numSamples * chs)));
 
     const float mk = TriodeStage::estimateMakeup (rmsIn, rmsOut);
-    const float mkTargetRaw = juce::jlimit (-24.0f, 24.0f, juce::Decibels::gainToDecibels (mk));
-    const float makeupTargetDb = mkTargetRaw;
+    float makeupTargetDb = juce::jlimit (-24.0f, 24.0f, juce::Decibels::gainToDecibels (mk));
 
-    rmsIn  += (blockRmsIn  - rmsIn)  * rmsCoef;
-    rmsOut += (blockRmsOut - rmsOut) * rmsCoef;
+    if (rmsOut < 1.0e-7f && blockRmsIn > 1.0e-7f)
+    {
+        // cold-start: snap estimatorene og makeup (unngår oppstarts-smell)
+        rmsIn  = blockRmsIn;
+        rmsOut = blockRmsOut;
+        makeupDb = makeupTargetDb = juce::jlimit (-24.0f, 24.0f,
+            juce::Decibels::gainToDecibels (TriodeStage::estimateMakeup (blockRmsIn, blockRmsOut)));
+    }
+    else
+    {
+        rmsIn  += (blockRmsIn  - rmsIn)  * rmsCoef;
+        rmsOut += (blockRmsOut - rmsOut) * rmsCoef;
+    }
 
     const float clipFrac = float (clipped) / float (numSamples * chs);
     saturation += (clipFrac - saturation) * satCoef;

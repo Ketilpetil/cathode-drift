@@ -74,6 +74,7 @@ private:
         float gridCap = 0.0f;   // koblingskondensator / grid-leak ladning
         float hpX = 0.0f;       // DC-blokk one-pole tilstand
         float hpY = 0.0f;
+        bool  hpPrimed = false; // cold-start: prime hpX med første vout (unngår DC-smell)
     };
 
     double sampleRate = 44100.0;
@@ -91,6 +92,7 @@ private:
 
     float rmsIn  = 0.0f;        // glattet kort RMS før trinnet
     float rmsOut = 0.0f;        // glattet kort RMS etter ulinearitet (før makeup)
+    int   warmupLeft = 0;        // etter reset: hold makeup på 0 dB til estimatorene er varme
     float makeupDb = 0.0f;      // glattet makeup, clamp ±24 dB
     float saturation = 0.0f;    // arbeidspunkt 0..1
 
