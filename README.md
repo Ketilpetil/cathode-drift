@@ -12,6 +12,15 @@ waveshaper stages, thermal drift, multiband saturation, a tone stage, an RMS
 compressor — and a gain architecture where **drive only controls tone, never
 perceived loudness**.
 
+## Status & disclaimer
+
+Cathode Drift is made for the author's own use, on Weserbergland's fourth album
+(working title "Tallin"). It has **not** been professionally tested or validated in
+commercial DAWs, and the author does not promise professional support, bugfixes or
+further development. It works very well for its intended purpose — and if you like
+it, you are welcome to use it, report issues, and develop it further (see
+[LICENSE](LICENSE), GPL-3.0 — required because the plugin is built on JUCE).
+
 ## Download (prebuilt binaries)
 
 Grab the latest release: **https://github.com/Ketilpetil/cathode-drift/releases/latest**
@@ -182,6 +191,12 @@ cathode-drift/
 │   └── install.ps1           # installs VST3/Standalone (Windows)
 └── README.md
 ```
+
+## License
+
+GPL-3.0 — see [LICENSE](LICENSE). JUCE is GPL-3.0 for open-source use, so this
+plugin and its binaries are distributed under GPL-3.0 as well: free to use, study,
+modify and share, with source included.
 
 ## Presets (12)
 
