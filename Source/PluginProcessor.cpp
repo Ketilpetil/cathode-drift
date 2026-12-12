@@ -20,7 +20,7 @@ bool CathodeDriftAudioProcessor::producesMidi() const { return false; }
 bool CathodeDriftAudioProcessor::isMidiEffect() const { return false; }
 double CathodeDriftAudioProcessor::getTailLengthSeconds() const { return 0.0; }
 
-int CathodeDriftAudioProcessor::getNumPrograms()    { return 12; }
+int CathodeDriftAudioProcessor::getNumPrograms()    { return 15; }
 int CathodeDriftAudioProcessor::getCurrentProgram() { return currentProgram; }
 
 void CathodeDriftAudioProcessor::setCurrentProgram (int index)
@@ -48,6 +48,9 @@ const juce::String CathodeDriftAudioProcessor::getProgramName (int index)
         case 9: return "Rectifier Riot";
         case 10: return "Diode Bloom";
         case 11: return "Transient Wreck";
+        case 12: return "Tintinnabuli Corrupted";
+        case 13: return "Shortwave Ghost";
+        case 14: return "Pärt Static";
         default: return {};
     }
 }
@@ -165,6 +168,40 @@ void CathodeDriftAudioProcessor::applyPreset (int index)
             setP (apvts, trinnB, 1.0f); setP (apvts, trinnBDrive, 1.0f); setP (apvts, trinnBCurve, 3.0f); // fold
             setP (apvts, blendB, 0.4f);
             setP (apvts, driftDepth, 0.8f); setP (apvts, driftRate, 2.0f);
+            setP (apvts, autoComp, 1.0f);
+            break;
+        case 12: // Tintinnabuli Corrupted: rene klokke-linjer gjennom rect — "ødelagte kirkeklokker" (Pärt x BM)
+            setP (apvts, drive, 0.35f);
+            setP (apvts, bias, 0.1f);
+            setP (apvts, blendPre, 0.8f);
+            setP (apvts, trinnB, 1.0f); setP (apvts, trinnBDrive, 0.5f); setP (apvts, trinnBCurve, 4.0f); // rect
+            setP (apvts, blendB, 0.6f);   // behold klokke-anslaget
+            setP (apvts, toneHigh, 14000.0f); // mørkere, orgel-aktig
+            setP (apvts, driftDepth, 0.0f);
+            setP (apvts, autoComp, 1.0f);
+            break;
+        case 13: // Shortwave Ghost: fold i C + båndbegrenset tone = radiostøy-fragmenter (Stockhausen)
+            setP (apvts, drive, 0.7f);
+            setP (apvts, blendPre, 0.5f);
+            setP (apvts, trinnC, 1.0f); setP (apvts, trinnCDrive, 0.9f); setP (apvts, trinnCCurve, 3.0f); // fold
+            setP (apvts, blendC, 0.6f);
+            setP (apvts, multiband, 1.0f);
+            setP (apvts, bandLow, 0.0f); setP (apvts, bandMid, 0.4f); setP (apvts, bandHigh, 0.9f);
+            setP (apvts, toneLow, 300.0f);  // tynn, radio-aktig
+            setP (apvts, toneHigh, 6000.0f);
+            setP (apvts, driftDepth, 0.6f); setP (apvts, driftRate, 0.03f);
+            setP (apvts, autoComp, 1.0f);
+            break;
+        case 14: // Pärt Static: lang, pustende drone — dyp sakte drift, asymmetrisk B, ingen hard kutt
+            setP (apvts, drive, 0.8f);
+            setP (apvts, bias, -0.3f);
+            setP (apvts, blendPre, 0.9f);
+            setP (apvts, trinnB, 1.0f); setP (apvts, trinnBDrive, 0.6f); setP (apvts, trinnBCurve, 1.0f); // asym
+            setP (apvts, blendB, 0.8f);
+            setP (apvts, multiband, 1.0f);
+            setP (apvts, bandLow, 0.8f); setP (apvts, bandMid, 0.7f); setP (apvts, bandHigh, 0.2f);
+            setP (apvts, toneHigh, 18000.0f);
+            setP (apvts, driftDepth, 1.0f); setP (apvts, driftRate, 0.02f); // veldig sakte pusting
             setP (apvts, autoComp, 1.0f);
             break;
         default:

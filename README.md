@@ -198,11 +198,12 @@ GPL-3.0 — see [LICENSE](LICENSE). JUCE is GPL-3.0 for open-source use, so this
 plugin and its binaries are distributed under GPL-3.0 as well: free to use, study,
 modify and share, with source included.
 
-## Presets (12)
+## Presets (15)
 
 `Clean Glass`, `Warm Edge`, `Cascade Bloom`, `Overphysical`, `Living Amp`,
 `Spectral Iron`, `Meltdown`, `Foldback`, `Iron Wall`, `Rectifier Riot`,
-`Diode Bloom`, `Transient Wreck`
+`Diode Bloom`, `Transient Wreck`, `Tintinnabuli Corrupted`, `Shortwave Ghost`,
+`Pärt Static`
 — see `CathodeDriftAudioProcessor::applyPreset()`.
 
 ## GUI

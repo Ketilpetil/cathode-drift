@@ -626,7 +626,7 @@ int main()
                 }
             }
         }
-        report (worst <= 1.5, 10, "volum følger inngang over alle 12 preseter x 3 nivåer: maks avvik " +
+        report (worst <= 1.5, 10, "volum følger inngang over alle 15 preseter x 3 nivåer: maks avvik " +
                 std::to_string (worst) + " dB (" + worstInfo + ", grense ±1.5 dB)");
     }
 
