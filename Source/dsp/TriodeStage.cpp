@@ -170,6 +170,11 @@ void TriodeStage::process (juce::dsp::AudioBlock<float>& block)
         makeupDb = 0.0f;
         mk = 1.0f;
     }
+    else if (blockRmsIn < 1.0e-7f)
+    {
+        makeupTargetDb = 0.0f;            // stillhet: ikke boost hale
+        mk = 1.0f;
+    }
     else if (rmsOut < 1.0e-7f && blockRmsIn > 1.0e-7f)
     {
         // cold-start: snap estimatorene og makeup — ellers jager makeup mot

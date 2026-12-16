@@ -801,6 +801,244 @@ int main()
         }
     }
 
+
+    // ------------------------------------------------------------------
+    // Kriterium 14: PRAKSIS — sample rates, blokstørrelser, programsignal,
+    // stillhet->lyd midt i strømmen, preset-bytte mens det spiller, CPU-tid.
+    {
+        auto guitarish = [] (double t) // gitar-aktig: 110 Hz + odde harmonikker + litt støy
+        {
+            double y = std::sin (2.0 * M_PI * 110.0 * t) * 0.6
+                    + std::sin (2.0 * M_PI * 220.0 * t) * 0.25
+                    + std::sin (2.0 * M_PI * 330.0 * t) * 0.12
+                    + std::sin (2.0 * M_PI * 553.0 * t) * 0.06
+                    + 0.02 * std::sin (2.0 * M_PI * 1234.0 * t);
+            return y;
+        };
+        auto renderGen = [] (juce::AudioProcessor& proc, double sr_, int bs, double seconds,
+                             const std::function<double (double)>& gen, double* outPeak, double* inRmsDb)
+        {
+            std::vector<float> out;
+            juce::AudioBuffer<float> buf (2, bs);
+            juce::MidiBuffer midi;
+            double sumIn = 0.0; int inN = 0;
+            const int total = int (seconds * sr_);
+            for (int start = 0; start < total; start += bs)
+            {
+                const int n = juce::jmin (bs, total - start);
+                buf.clear();
+                for (int i = 0; i < n; ++i)
+                {
+                    const double t = double (start + i) / sr_;
+                    const float v = float (gen (t));
+                    buf.setSample (0, i, v); buf.setSample (1, i, v);
+                }
+                for (int i = 0; i < n; ++i) { const double v = buf.getSample (0, i); sumIn += v * v; }
+                inN += n;
+                proc.processBlock (buf, midi);
+                for (int i = 0; i < n; ++i) out.push_back (buf.getSample (0, i));
+            }
+            double pk = 0.0; bool nan = false; double sum = 0.0;
+            for (size_t i = 0; i < out.size(); ++i)
+            {
+                if (! std::isfinite (out[i])) nan = true;
+                pk = std::max (pk, std::abs (double (out[i])));
+                if (i >= size_t (0.3 * sr_)) sum += double (out[i]) * out[i];
+            }
+            *outPeak = pk;
+            *inRmsDb = 10.0 * std::log10 (sumIn / double (inN) + 1.0e-30);
+            const double outDb = 10.0 * std::log10 (sum / double (out.size() - size_t (0.3 * sr_)) + 1.0e-30);
+            if (nan) *outPeak = 1.0e9; // tving fail
+            return outDb;
+        };
+
+        auto freshProc = [] (double sr_, int bs)
+        {
+            std::unique_ptr<juce::AudioProcessor> proc (createPluginFilter());
+            proc->prepareToPlay (sr_, bs);
+            return proc;
+        };
+        auto setBloom = [] (juce::AudioProcessor& proc)
+        {
+            setParam (proc, CathodeDriftParams::drive, 0.7f);
+            setParam (proc, CathodeDriftParams::trinnB, 1.0f);
+            setParam (proc, CathodeDriftParams::trinnBDrive, 0.6f);
+            setParam (proc, CathodeDriftParams::trinnC, 1.0f);
+            setParam (proc, CathodeDriftParams::trinnCDrive, 0.6f);
+            setParam (proc, CathodeDriftParams::autoComp, 1.0f);
+        };
+
+        // 14a: sample rates x blokstørrelser, gitar-aktig signal
+        {
+            double worstDev = 0.0, worstPeak = -999.0; bool anyBad = false;
+            for (double srx : { 44100.0, 48000.0, 96000.0, 192000.0 })
+                for (int bs : { 64, 512, 2048 })
+                {
+                    auto proc = freshProc (srx, bs);
+                    setBloom (*proc);
+                    double pk, inDb;
+                    const double amp = std::pow (10.0, -18.0 / 20.0);
+                    const double outDb = renderGen (*proc, srx, bs, 1.5,
+                        [&] (double t) { return amp * guitarish (t); }, &pk, &inDb);
+                    worstDev = std::max (worstDev, std::abs (outDb - inDb));
+                    worstPeak = std::max (worstPeak, 20.0 * std::log10 (pk + 1.0e-30));
+                    if (pk > 1.0e8) anyBad = true;
+                    if (std::getenv ("VERIFY_DEBUG"))
+                        std::printf ("    14a sr=%.0f bs=%d: dev=%.2f peak=%.2f dBFS\n", srx, bs,
+                                     std::abs (outDb - inDb), 20.0 * std::log10 (pk + 1.0e-30));
+                }
+            const bool ok = ! anyBad && worstDev <= 2.0 && worstPeak <= -0.3 + 0.05 + 0.001;
+            report (ok, 14, std::string ("14a praksis sr x blokk (44.1-192k, 64-2048): maks RMS-avvik ") +
+                    std::to_string (worstDev) + " dB (≤2), maks peak " + std::to_string (worstPeak) +
+                    " dBFS (≤ ceiling+0.05), NaN: " + (anyBad ? "JA" : "nei"));
+        }
+
+        // 14b: alle 15 preseter med programsignal (gitar-aktig) ved -18 dBFS
+        {
+            double worstDev = 0.0, worstPeak = -999.0; bool anyBad = false;
+            for (int pre = 0; pre < 15; ++pre)
+            {
+                auto proc = freshProc (48000.0, 512);
+                resetParams();
+                static_cast<CathodeDriftAudioProcessor&> (*proc).setCurrentProgram (pre);
+                setParam (*proc, CathodeDriftParams::autoComp, 1.0f);
+                double pk, inDb;
+                const double amp = std::pow (10.0, -18.0 / 20.0);
+                const double outDb = renderGen (*proc, 48000.0, 512, 1.5,
+                    [&] (double t) { return amp * guitarish (t); }, &pk, &inDb);
+                worstDev = std::max (worstDev, std::abs (outDb - inDb));
+                worstPeak = std::max (worstPeak, 20.0 * std::log10 (pk + 1.0e-30));
+                if (pk > 1.0e8) anyBad = true;
+            }
+            const bool ok = ! anyBad && worstDev <= 2.0 && worstPeak <= -0.25 + 0.001;
+            report (ok, 14, std::string ("14b alle 15 preseter, programsignal: maks RMS-avvik ") +
+                    std::to_string (worstDev) + " dB (≤2), maks peak " + std::to_string (worstPeak) + " dBFS");
+        }
+
+        // 14c: stillhet -> lyd -> stillhet (midt i strømmen, ikke cold start)
+        {
+            auto proc = freshProc (48000.0, 512);
+            setBloom (*proc);
+            setParam (*proc, CathodeDriftParams::drive, 0.9f);
+            const double srx = 48000.0; const int bs = 512;
+            std::vector<float> out;
+            juce::AudioBuffer<float> buf (2, bs);
+            juce::MidiBuffer midi;
+            double steadyPk = 0.0;
+            auto runSeg = [&] (double seconds, bool signal, size_t base)
+            {
+                const int total = int (seconds * srx);
+                for (int start = 0; start < total; start += bs)
+                {
+                    const int n = juce::jmin (bs, total - start);
+                    buf.clear();
+                    if (signal)
+                        for (int i = 0; i < n; ++i)
+                        {
+                            const double t = double (base + start + i) / srx;
+                            const float v = float (std::pow (10.0, -18.0 / 20.0) * std::sin (2.0 * M_PI * 440.0 * t));
+                            buf.setSample (0, i, v); buf.setSample (1, i, v);
+                        }
+                    proc->processBlock (buf, midi);
+                    for (int i = 0; i < n; ++i) out.push_back (buf.getSample (0, i));
+                }
+            };
+            runSeg (0.5, false, 0);            // stillhet først
+            if (std::getenv ("VERIFY_DEBUG"))
+            {
+                double s0 = 0.0;
+                for (size_t i = size_t (0.25 * 48000.0); i < out.size(); ++i) s0 += double (out[i]) * out[i];
+                std::printf ("    14c før-signal støygulv: %.1f dBFS\n",
+                             10.0 * std::log10 (s0 / double (out.size() - size_t (0.25 * 48000.0)) + 1.0e-30));
+            }
+            const size_t toneStart = out.size();
+            runSeg (1.0, true, 0);             // lyd slås på
+            const size_t toneEnd = out.size();
+            runSeg (0.5, false, toneEnd);       // stillhet etterpå
+            double startPk = 0.0;
+            for (size_t i = toneStart; i < std::min (toneStart + size_t (0.1 * srx), toneEnd); ++i)
+                startPk = std::max (startPk, std::abs (double (out[i])));
+            for (size_t i = toneEnd - size_t (0.3 * srx); i < toneEnd; ++i)
+                steadyPk = std::max (steadyPk, std::abs (double (out[i])));
+            double tailPk = 0.0;
+            for (size_t i = toneEnd + size_t (0.2 * srx); i < out.size(); ++i) // hale etter 0.2 s decay
+                tailPk = std::max (tailPk, std::abs (double (out[i])));
+            double allPk = 0.0;
+            for (size_t i = toneEnd; i < out.size(); ++i)
+                allPk = std::max (allPk, std::abs (double (out[i])));
+            if (std::getenv ("VERIFY_DEBUG"))
+            {
+                auto& pr = static_cast<CathodeDriftAudioProcessor&> (*proc);
+                std::printf ("    14c: startPk=%.4f steadyPk=%.4f tailPk=%.6f dbgIn=%.1f dbgOut=%.1f dbgComp=%.2f preampLast=%.6f mkDb=%.2f\n",
+                             startPk, steadyPk, tailPk, pr.dbgInDb.load(), pr.dbgOutDb.load(), pr.dbgCompDb.load(),
+                             pr.dbgPreampOut.load(), pr.dbgStageMkDb.load());
+            }
+            const double overDb = 20.0 * std::log10 (startPk / std::max (steadyPk, 1.0e-12) + 1.0e-30);
+            const bool ok = overDb <= 6.0 && tailPk < 0.001 && allPk <= std::pow (10.0, (-0.3 + 0.05) / 20.0) * 1.001;
+            report (ok, 14, std::string ("14c stillhet->lyd->stille: startpeak " ) + std::to_string (overDb) +
+                    " dB over steady (≤6), hale etter stillhet " + std::to_string (20.0 * std::log10 (tailPk + 1.0e-30)) +
+                    " dBFS (< -60 etter 0.2 s), peak-i-stille " + std::to_string (20.0 * std::log10 (allPk + 1.0e-30)) + " dBFS (≤ ceiling+0.05)");
+        }
+
+        // 14d: preset-bytte mens det spiller (alle 15, hver 0.25 s)
+        {
+            auto proc = freshProc (48000.0, 512);
+            resetParams();
+            const double srx = 48000.0; const int bs = 512;
+            juce::AudioBuffer<float> buf (2, bs);
+            juce::MidiBuffer midi;
+            std::vector<float> out;
+            double maxSlope = 0.0, peak = 0.0; bool nan = false;
+            const int total = int (15 * 0.25 * srx);
+            int curPreset = 0;
+            for (int start = 0; start < total; start += bs)
+            {
+                const int n = juce::jmin (bs, total - start);
+                buf.clear();
+                for (int i = 0; i < n; ++i)
+                {
+                    const double t = double (start + i) / srx;
+                    const float v = float (std::pow (10.0, -18.0 / 20.0) * std::sin (2.0 * M_PI * 1000.0 * t));
+                    buf.setSample (0, i, v); buf.setSample (1, i, v);
+                }
+                if (start % int (0.25 * srx) == 0 && curPreset < 15)
+                    static_cast<CathodeDriftAudioProcessor&> (*proc).setCurrentProgram (curPreset++);
+                proc->processBlock (buf, midi);
+                for (int i = 0; i < n; ++i)
+                {
+                    const double v = buf.getSample (0, i);
+                    if (! std::isfinite (v)) nan = true;
+                    peak = std::max (peak, std::abs (v));
+                    out.push_back (float (v));
+                }
+            }
+            for (size_t i = 1; i < out.size(); ++i)
+                maxSlope = std::max (maxSlope, std::abs (double (out[i]) - double (out[i - 1])));
+            const bool ok = ! nan && peak <= std::pow (10.0, (-0.3 + 0.05) / 20.0) * 1.001 &&
+                            maxSlope <= 0.5; // ingen brå slope ved preset-bytte
+            report (ok, 14, std::string ("14d preset-bytte mens det spiller (15 preseter): maks peak ") +
+                    std::to_string (20.0 * std::log10 (peak + 1.0e-30)) + " dBFS, maks slope " +
+                    std::to_string (maxSlope) + ", NaN: " + (nan ? "JA" : "nei"));
+        }
+
+        // 14e: CPU-tid (informasjon, ikke fail)
+        {
+            auto proc = freshProc (48000.0, 512);
+            setBloom (*proc);
+            const double srx = 48000.0; const int bs = 512;
+            juce::AudioBuffer<float> buf (2, bs);
+            juce::MidiBuffer midi;
+            for (int i = 0; i < bs; ++i) { buf.setSample (0, i, 0.1f); buf.setSample (1, i, 0.1f); }
+            proc->processBlock (buf, midi); // warm
+            const auto t0 = std::chrono::steady_clock::now();
+            const int blocks = int (10.0 * srx / bs);
+            for (int b = 0; b < blocks; ++b) proc->processBlock (buf, midi);
+            const double ms = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count();
+            std::printf ("[INFO] Kriterium 14e: CPU: 10 s audio på %.1f ms (%.2f%% realtime, 48 kHz/512, Cascade Bloom)\n",
+                         ms, ms / 10000.0 * 100.0);
+        }
+    }
+
     std::printf ("\n%s (%d feil)\n", failures == 0 ? "ALLE KRITERIER BESTÅTT" : "FEIL OPPDAGET", failures);
     return failures;
 }

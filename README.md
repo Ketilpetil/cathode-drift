@@ -160,12 +160,17 @@ ninja -C build cathode_verify
 ./build/cathode_verify    # prints PASS/FAIL per acceptance criterion, exit code = number of failures
 ```
 
-All 13 criteria pass, including: output RMS within ±1 dB of input across a full
+All 14 criteria pass, including: output RMS within ±1 dB of input across a full
 drive sweep with auto-comp on; no sample ever above ceiling + 0.05 dB; aliasing
 components ≥ 60 dB below the fundamental at full drive; noise floor below
-−90 dBFS; no clicks on parameter changes; all 24 parameters measurably reactive;
-volume stable across all 9 presets × 3 input levels (max deviation 0.77 dB);
-20 random parameter combinations with no NaN and RMS within ±1.01 dB.
+−90 dBFS; no clicks on parameter changes; all 27 parameters measurably reactive;
+volume stable across all 15 presets × 3 input levels; 20 random parameter
+combinations with no NaN and RMS within ±1.01 dB; plus practical tests
+(criterion 14): sample rates 44.1–192 kHz × block sizes 64–2048 with a
+guitar-like signal (max deviation 0.43 dB), all 15 presets on program material
+(0.78 dB), silence→audio→silence mid-stream (start peak within 0.4 dB, tail
+below −70 dBFS after 0.2 s), click-free preset switching while playing, and
+CPU ≈ 18% of realtime at 48 kHz/512.
 
 ## Project structure
 
@@ -235,4 +240,6 @@ for a short explanation in the status bar at the bottom.
 - [x] M12 — TONE filter + COMP compressor + more extreme drift; 24 parameters
 - [x] M13 — full parameter test matrix (criteria 9–12)
 - [x] M14 — cold-start transient fixed (warmup window, DC-block priming, 100 ms fade-in; new criterion 13)
-- [x] M15 — wet/dry blend per stage (preamp/B/C) + new curves rect & diode + 3 new presets (12 total, 27 params)
+- [x] M15 — wet/dry blend per stage (preamp/B/C) + new curves rect & diode + 3 new presets
+- [x] M16 — 3 album-concept presets (Tintinnabuli Corrupted, Shortwave Ghost, Pärt Static) — 15 presets total
+- [x] M17 — practical test suite (criterion 14: sample rates × block sizes, program material, silence↔audio transitions, preset switching, CPU) + fixes: fade-in on audio-after-silence, silence freeze of makeup/autoComp

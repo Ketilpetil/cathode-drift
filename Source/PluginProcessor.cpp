@@ -355,7 +355,10 @@ void CathodeDriftAudioProcessor::processBlockFloat (juce::AudioBuffer<float>& bu
     // cold-start: ved første lydblokk etter stillhet — snap estimatorene (unngår
     // at auto-comp jager mot +24 dB før RMS konvergerer = hørbar oppstarts-smell)
     if (inPowSm < 1.0e-7f && blockInPow > 1.0e-7f)
+    {
         inPowSm = blockInPow;
+        startupRampLeft = juce::jmax (startupRampLeft, startupRampTotal); // kort fade ved lyd-på etter stillhet
+    }
     else
         inPowSm += (blockInPow - inPowSm) * inPowCoef; // glatting i effekt-domene (kvadrat)
     inputRmsDb.store (juce::jmax (-120.0f, float (10.0 * std::log10 (double (juce::jmax (inPowSm, 1.0e-12f))))));
@@ -446,7 +449,7 @@ void CathodeDriftAudioProcessor::processBlockFloat (juce::AudioBuffer<float>& bu
     const bool warming = warmupLeft > 0;
     const float outPowRef = outPowSm < 1.0e-7f ? inPowSm : outPowSm;
     const float compTargetDb = (autoComp && ! warming)
-        ? (inPowSm < 1.0e-6f   // stillhet (< -90 dBFS): fryse comp, ikke pumpe støy
+        ? (inPowSm < 1.0e-6f || blockInPow < 1.0e-7f   // stillhet: fryse comp, ikke pumpe støy/hale
             ? 0.0f
             : juce::jlimit (-24.0f, 24.0f, float (10.0 * std::log10 (double (juce::jmax (inPowSm, 1.0e-12f) / juce::jmax (outPowRef, 1.0e-12f))))))
         : makeupMan;
