@@ -255,7 +255,26 @@ public:
             g.strokePath (path, juce::PathStrokeType (1.4f));
         };
 
+        // ghost-referanse: preamp-kurven ved bias=0 (stiplet) — viser tydelig hva bias flytter på
+        drawCurve (amberColour.withAlpha (0.30f), [&] (float x) { return TriodeStage::plotTransfer (x, drive, boost, 0.0f); });
         drawCurve (amberColour, [&] (float x) { return TriodeStage::plotTransfer (x, drive, boost, bias); });
+
+        // kne-markør: første x der kurven forlater det lineare området (der bias flytter kneet)
+        {
+            float maxY = 0.0f;
+            for (int i = 0; i <= 200; ++i)
+                maxY = std::max (maxY, std::abs (TriodeStage::plotTransfer (-2.0f + 4.0f * i / 200.0f, drive, boost, bias)));
+            for (int i = 0; i <= 200; ++i)
+            {
+                const float x = -2.0f + 4.0f * i / 200.0f;
+                if (std::abs (TriodeStage::plotTransfer (x, drive, boost, bias)) > 0.15f * maxY)
+                {
+                    g.setColour (amberColour.withAlpha (0.55f));
+                    g.drawLine (midX + x * sx, plot.getY(), midX + x * sx, plot.getBottom(), 0.8f);
+                    break;
+                }
+            }
+        }
 
         const bool bOn = param (proc, CathodeDriftParams::trinnB) > 0.5f;
         const bool cOn = param (proc, CathodeDriftParams::trinnC) > 0.5f;

@@ -221,7 +221,10 @@ BANDS → TONE → COMP → OUT, with a monitor column (scope, per-stage transfe
 curves, level meters, saturation LEDs, ceiling indicator, drift strip, multiband
 view). All views refresh at 30 Hz from the processor's atomic meter values, and
 the curves are drawn from the same DSP math as the audio path
-(`TriodeStage::plotTransfer`, `WaveshaperStage::plotShape`). Hover any control
+(`TriodeStage::plotTransfer`, `WaveshaperStage::plotShape`). The preamp curve is
+shown together with a dim ghost reference at bias=0 plus a knee marker, so the
+effect of the Bias knob (horizontal shift of the transfer curve) is directly
+visible. Hover any control
 for a short explanation in the status bar at the bottom.
 
 ## Milestones

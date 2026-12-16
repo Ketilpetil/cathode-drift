@@ -533,7 +533,8 @@ int main()
         if (const char* shot = std::getenv ("SHOT"))
         {
             // kjør litt lyd først så scope/målere har data
-            setParam (*p, CathodeDriftParams::drive, 0.8f);
+            setParam (*p, CathodeDriftParams::drive, std::getenv ("SHOT_DRIVE") ? std::atof (std::getenv ("SHOT_DRIVE")) : 0.8f);
+            setParam (*p, CathodeDriftParams::bias,   std::getenv ("SHOT_BIAS")  ? std::atof (std::getenv ("SHOT_BIAS"))  : 0.0f);
             setParam (*p, CathodeDriftParams::trinnB, 1.0f);
             setParam (*p, CathodeDriftParams::trinnBDrive, 0.7f);
             render (*p, 440.0, -18.0, 1.0);
