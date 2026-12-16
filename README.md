@@ -3,6 +3,8 @@
 A plugin made for **Weserbergland's fourth album, working title "Tallin"** —
 vibecoded with **Mistral** (via [Vibe](https://mistral.ai)) by Ketil Vestrum Einarsen.
 
+![Cathode Drift GUI](docs/screenshot.png)
+
 **Contributors**
 - Ketil Vestrum Einarsen ([@Ketilpetil](https://github.com/Ketilpetil)) — design, DSP, GUI, build & release tooling, **built with [Mistral Vibe](https://mistral.ai)**
 
